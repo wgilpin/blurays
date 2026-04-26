@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Catalogue — Blurays Dedup{% endblock %}
+{% block content %}
+<h1>Catalogue ({{ entries|length }})</h1>
+<div class="page-actions">
+  <a class="btn" href="/catalogue/seed">Seed from photos</a>
+  <button id="btn-sync" type="button">Sync now</button>
+  <span class="muted" id="sync-status"></span>
+</div>
+
+<ul id="catalogue-list">
+  {% for row in entries %}
+  <li class="entry {% if row.tmdb_id is none %}needs-review{% endif %}" data-id="{{ row.id }}">
+    <input type="text" class="entry-title" data-field="canonical_title"
+           value="{{ row.canonical_title }}" />
+    <div class="entry-meta">
+      <input type="number" class="entry-year" data-field="release_year"
+             value="{{ row.release_year if row.release_year is not none else '' }}"
+             placeholder="year" min="1900" max="2099" inputmode="numeric" />
+      <button class="format-pill format-{{ row.format }}"
+              type="button" data-format="{{ row.format }}"
+              title="Tap to switch format">
+        {% if row.format == 'bluray' %}BD{% else %}DVD{% endif %}
+      </button>
+      <span class="save-state" aria-live="polite"></span>
+      <button class="btn-delete" type="button" aria-label="Remove">✕</button>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% endblock %}
+{% block scripts %}
+<script type="module" src="/static/js/catalogue-page.js"></script>
+{% endblock %}

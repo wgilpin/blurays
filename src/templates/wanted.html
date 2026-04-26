@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Wanted — Blurays Dedup{% endblock %}
+{% block content %}
+<h1>Wanted list</h1>
+
+<div>
+  <input id="picker-input" type="text" placeholder="Search TMDB titles…" autocomplete="off">
+  <ul id="picker-results"></ul>
+</div>
+
+<table id="wanted-table">
+  <thead>
+    <tr><th>Title</th><th>Year</th><th></th></tr>
+  </thead>
+  <tbody>
+    {% for w in wanted %}
+    <tr id="wrow-{{ w.id }}">
+      <td>{{ w.canonical_title }}</td>
+      <td>{{ w.release_year }}</td>
+      <td>
+        <button hx-delete="/api/wanted/{{ w.id }}"
+                hx-target="#wrow-{{ w.id }}"
+                hx-swap="outerHTML"
+                hx-confirm="Remove from wanted list?">Remove</button>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
+{% block scripts %}
+<script type="module" src="/static/js/wanted-page.js"></script>
+{% endblock %}
