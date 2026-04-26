@@ -1,4 +1,16 @@
+# Project Context
+
 <!-- SPECKIT START -->
-For additional context about technologies to be used, project structure,
-shell commands, and other important information, read the current plan
+Active plan: [specs/001-blu-ray-dedup-app/plan.md](specs/001-blu-ray-dedup-app/plan.md)
+
+Read the plan for technologies, project structure, shell commands, and other
+important context. Companion artefacts in the same directory:
+
+- `spec.md` — feature specification
+- `research.md` — Phase 0 decisions (vision model, prompt design, sync strategy, etc.)
+- `data-model.md` — Postgres + IndexedDB schema
+- `contracts/http-api.md` — FastAPI endpoint contracts
+- `contracts/client-storage.md` — IndexedDB layout and sync/match protocols
+- `quickstart.md` — local dev setup and common operations
+- `checklists/requirements.md` — spec quality checklist
 <!-- SPECKIT END -->
