@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Shop check — Blurays Dedup{% endblock %}
+{% block content %}
+<h1>Shop check</h1>
+<p class="muted" id="sync-status">Loading catalogue cache…</p>
+
+<div>
+  <button id="btn-camera" type="button">Take photo</button>
+  <button id="btn-library" type="button">Pick from library</button>
+  <input id="file-camera" type="file" accept="image/*" capture="environment" hidden>
+  <input id="file-library" type="file" accept="image/*" hidden>
+</div>
+
+<p class="progress" id="progress" hidden>Recognising shelf…</p>
+<p class="error" id="error" hidden></p>
+
+<section id="result-container" hidden>
+  <div class="bucket bucket--owned-bluray" id="bucket-owned-bluray" hidden>
+    <h2>Owned on Blu-ray</h2>
+    <ul></ul>
+  </div>
+  <div class="bucket bucket--owned-dvd" id="bucket-owned-dvd" hidden>
+    <h2>Owned on DVD</h2>
+    <ul></ul>
+  </div>
+  <div class="bucket bucket--not-owned" id="bucket-not-owned" hidden>
+    <h2>Not owned</h2>
+    <ul></ul>
+  </div>
+  <div class="bucket bucket--unrecognised" id="bucket-unrecognised" hidden>
+    <h2>Unrecognised spines</h2>
+    <ul></ul>
+  </div>
+</section>
+
+{% endblock %}
+{% block scripts %}
+<script type="module" src="/static/js/shop-check-page.js"></script>
+{% endblock %}

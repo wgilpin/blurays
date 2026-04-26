@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Seed catalogue — Blurays Dedup{% endblock %}
+{% block content %}
+<h1>Seed catalogue from photos</h1>
+<p class="muted">Photograph each home shelf. Recognised entries collect below; review, then replace the whole catalogue in one click.</p>
+
+<div>
+  <button id="btn-camera" type="button">Take photo</button>
+  <button id="btn-library" type="button">Pick from library</button>
+  <input id="file-camera" type="file" accept="image/*" capture="environment" hidden>
+  <input id="file-library" type="file" accept="image/*" hidden>
+</div>
+
+<p class="progress" id="progress" hidden>Recognising shelf…</p>
+<p class="error" id="error" hidden></p>
+
+<form id="seed-form" hidden>
+  <h2>Reviewed entries</h2>
+  <table id="seed-table">
+    <thead>
+      <tr>
+        <th>Keep</th>
+        <th>Title</th>
+        <th>Year</th>
+        <th>Format</th>
+        <th>Conf.</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+  <button type="submit">Replace catalogue</button>
+</form>
+{% endblock %}
+{% block scripts %}
+<script type="module" src="/static/js/catalogue-seed-page.js"></script>
+{% endblock %}

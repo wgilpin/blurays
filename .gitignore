@@ -1,1 +1,12 @@
 .claude/settings.local.json
+.claude/worktrees/
+.env
+backups/
+__pycache__/
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+tmp/
+*.pyc
+.DS_Store

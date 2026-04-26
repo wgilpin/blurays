@@ -28,13 +28,13 @@ Single Python project per [plan.md](./plan.md): `src/` and `tests/` at the repos
 
 **Purpose**: Project scaffolding, dependency management, container layout. No business logic yet.
 
-- [ ] T001 Create directory tree per plan.md "Project Structure" — empty `src/`, `src/api/`, `src/templates/`, `src/static/{css,js,pwa/icons,img}/`, `alembic/versions/`, `tests/{unit,integration}/`, `scripts/`, `backups/` at repo root.
-- [ ] T002 Initialize `uv` project with `pyproject.toml` listing runtime deps (`fastapi`, `uvicorn[standard]`, `jinja2`, `python-multipart`, `pydantic`, `pydantic-settings`, `sqlalchemy[asyncio]`, `psycopg[binary]`, `alembic`, `google-genai`, `httpx`) and dev deps (`pytest`, `pytest-asyncio`, `ruff`, `mypy`).
-- [ ] T003 [P] Configure `ruff` and `mypy` (strict) in `pyproject.toml`; add `[tool.mypy]` block excluding `alembic/versions/` and `[tool.ruff]` block with sensible line-length / rules.
-- [ ] T004 [P] Configure `pytest` in `pyproject.toml` `[tool.pytest.ini_options]` with `env = ["TEST_DATABASE_URL=postgresql+psycopg://test:test@localhost:55433/blurays_test"]` and `testpaths = ["tests"]`.
-- [ ] T005 [P] Create `.env.example` listing `DATABASE_URL`, `TEST_DATABASE_URL`, `GEMINI_API_KEY`, `TMDB_API_KEY`, `DEBUG`. Create `.gitignore` adding `.env`, `backups/`, `__pycache__/`, `.venv/`, `tmp/`.
-- [ ] T006 Create `docker-compose.yml` defining four services per Constitution VII and research §§R9–R10: `app` (build from local Dockerfile), `db` (postgres:16, persistent volume), `db-test` (postgres:16, host port 55433, `tmpfs` volume), `db-backup` (`prodrigestivill/postgres-backup-local`, `@daily`, retention 7d/4w/6m, bind-mount `./backups/`).
-- [ ] T007 [P] Create `Dockerfile` for the FastAPI app (uv-based multi-stage build: install deps, copy `src/` and `alembic/`, run `uvicorn src.main:app`).
+- [X] T001 Create directory tree per plan.md "Project Structure" — empty `src/`, `src/api/`, `src/templates/`, `src/static/{css,js,pwa/icons,img}/`, `alembic/versions/`, `tests/{unit,integration}/`, `scripts/`, `backups/` at repo root.
+- [X] T002 Initialize `uv` project with `pyproject.toml` listing runtime deps (`fastapi`, `uvicorn[standard]`, `jinja2`, `python-multipart`, `pydantic`, `pydantic-settings`, `sqlalchemy[asyncio]`, `psycopg[binary]`, `alembic`, `google-genai`, `httpx`) and dev deps (`pytest`, `pytest-asyncio`, `ruff`, `mypy`).
+- [X] T003 [P] Configure `ruff` and `mypy` (strict) in `pyproject.toml`; add `[tool.mypy]` block excluding `alembic/versions/` and `[tool.ruff]` block with sensible line-length / rules.
+- [X] T004 [P] Configure `pytest` in `pyproject.toml` `[tool.pytest.ini_options]` with `env = ["TEST_DATABASE_URL=postgresql+psycopg://test:test@localhost:55433/blurays_test"]` and `testpaths = ["tests"]`.
+- [X] T005 [P] Create `.env.example` listing `DATABASE_URL`, `TEST_DATABASE_URL`, `GEMINI_API_KEY`, `TMDB_API_KEY`, `DEBUG`. Create `.gitignore` adding `.env`, `backups/`, `__pycache__/`, `.venv/`, `tmp/`.
+- [X] T006 Create `docker-compose.yml` defining four services per Constitution VII and research §§R9–R10: `app` (build from local Dockerfile), `db` (postgres:16, persistent volume), `db-test` (postgres:16, host port 55433, `tmpfs` volume), `db-backup` (`prodrigestivill/postgres-backup-local`, `@daily`, retention 7d/4w/6m, bind-mount `./backups/`).
+- [X] T007 [P] Create `Dockerfile` for the FastAPI app (uv-based multi-stage build: install deps, copy `src/` and `alembic/`, run `uvicorn src.main:app`).
 
 **Checkpoint**: Repo skeleton exists, `uv sync` works, `ruff` and `mypy` pass on the (still-empty) `src/`. No containers started yet — all `docker compose` commands wait for explicit user approval (Constitution VII).
 
@@ -48,32 +48,32 @@ Single Python project per [plan.md](./plan.md): `src/` and `tests/` at the repos
 
 ### Backend foundation
 
-- [ ] T008 [P] Implement `src/settings.py` using `pydantic-settings`: typed fields `database_url`, `gemini_api_key`, `tmdb_api_key`, `debug`. No `Any`. Loaded once via `lru_cache`-d `get_settings()`.
-- [ ] T009 [P] Implement `src/logging_config.py` per research §R11: configures the root logger with `%(asctime)s %(levelname)s %(name)s %(message)s` format, INFO by default, DEBUG when `settings.debug`. Exports `configure_logging()` called once from `main.py`.
-- [ ] T010 [P] Implement `src/db.py`: SQLAlchemy `engine` and `SessionLocal` factory bound to `settings.database_url`, plus a FastAPI `Depends`-able `get_session` generator. Use SQLAlchemy 2.x typed `MappedAsDataclass` style (no untyped `dict`s).
-- [ ] T011 Implement `src/models_db.py`: SQLAlchemy mapped classes `CatalogueEntry`, `WantedEntry`, `RecognitionAuditLog` matching [data-model.md](./data-model.md) exactly — all fields typed, `CHECK` and `UNIQUE` constraints declared, no `Any`.
-- [ ] T012 Configure Alembic (`alembic init alembic`, edit `alembic/env.py` to import `Base.metadata` from `src/models_db.py` and read URL from `settings.database_url`); generate revision `0001_initial.py` creating the three tables with the constraints from data-model.md. Migration MUST be reviewed (do not auto-`alembic upgrade head` without user approval per Constitution VII).
-- [ ] T013 Implement `src/main.py`: FastAPI app factory `create_app()` that calls `configure_logging()`, mounts `/static`, registers `Jinja2Templates`, and includes routers (placeholders for now — populated by per-story tasks). Module-level `app = create_app()` for uvicorn.
+- [X] T008 [P] Implement `src/settings.py` using `pydantic-settings`: typed fields `database_url`, `gemini_api_key`, `tmdb_api_key`, `debug`. No `Any`. Loaded once via `lru_cache`-d `get_settings()`.
+- [X] T009 [P] Implement `src/logging_config.py` per research §R11: configures the root logger with `%(asctime)s %(levelname)s %(name)s %(message)s` format, INFO by default, DEBUG when `settings.debug`. Exports `configure_logging()` called once from `main.py`.
+- [X] T010 [P] Implement `src/db.py`: SQLAlchemy `engine` and `SessionLocal` factory bound to `settings.database_url`, plus a FastAPI `Depends`-able `get_session` generator. Use SQLAlchemy 2.x typed `MappedAsDataclass` style (no untyped `dict`s).
+- [X] T011 Implement `src/models_db.py`: SQLAlchemy mapped classes `CatalogueEntry`, `WantedEntry`, `RecognitionAuditLog` matching [data-model.md](./data-model.md) exactly — all fields typed, `CHECK` and `UNIQUE` constraints declared, no `Any`.
+- [X] T012 Configure Alembic (`alembic init alembic`, edit `alembic/env.py` to import `Base.metadata` from `src/models_db.py` and read URL from `settings.database_url`); generate revision `0001_initial.py` creating the three tables with the constraints from data-model.md. Migration MUST be reviewed (do not auto-`alembic upgrade head` without user approval per Constitution VII).
+- [X] T013 Implement `src/main.py`: FastAPI app factory `create_app()` that calls `configure_logging()`, mounts `/static`, registers `Jinja2Templates`, and includes routers (placeholders for now — populated by per-story tasks). Module-level `app = create_app()` for uvicorn.
 
 ### Frontend foundation
 
-- [ ] T014 [P] Create `src/templates/base.html` — minimal HTMX-aware shell: `<html>` with `<head>` linking `app.css`, `manifest.webmanifest`, and the PWA registration script; HTMX from CDN; `{% block content %}{% endblock %}`. NO inline `<script>` (Constitution V).
-- [ ] T015 [P] Create `src/static/css/app.css` — minimal: typography reset, three bucket colours (owned-bluray = blue, owned-dvd = grey, not-owned = green), wanted highlight (gold/yellow border), responsive on Android viewport.
-- [ ] T016 [P] Create `src/static/pwa/manifest.webmanifest` per research §R6: `name`, `short_name`, `start_url=/`, `display=standalone`, `theme_color`, `background_color`, two `icons` entries (192px and 512px, `purpose="any maskable"`). Add placeholder PNG icons under `src/static/pwa/icons/` (real icons can replace later).
-- [ ] T017 [P] Create `src/static/pwa/sw.js` per research §R6: pre-caches `/`, `/static/css/app.css`, `/static/js/*.js`; serves `/api/catalogue/snapshot` with stale-while-revalidate. Hand-written, ~50 lines, no Workbox.
-- [ ] T018 [P] Create `src/static/js/pwa-register.js` — registers `/static/pwa/sw.js` on `DOMContentLoaded` if `'serviceWorker' in navigator`. Logs failures to `console.error`.
-- [ ] T019 [P] Create `src/static/js/catalogue-cache.js` per [contracts/client-storage.md](./contracts/client-storage.md): exports `openDb()`, `syncSnapshot()`, `readSnapshotMeta()`. Implements composite key `${tmdb_id}:${format}` for `catalogue_snapshot`. Single transaction for replace.
+- [X] T014 [P] Create `src/templates/base.html` — minimal HTMX-aware shell: `<html>` with `<head>` linking `app.css`, `manifest.webmanifest`, and the PWA registration script; HTMX from CDN; `{% block content %}{% endblock %}`. NO inline `<script>` (Constitution V).
+- [X] T015 [P] Create `src/static/css/app.css` — minimal: typography reset, three bucket colours (owned-bluray = blue, owned-dvd = grey, not-owned = green), wanted highlight (gold/yellow border), responsive on Android viewport.
+- [X] T016 [P] Create `src/static/pwa/manifest.webmanifest` per research §R6: `name`, `short_name`, `start_url=/`, `display=standalone`, `theme_color`, `background_color`, two `icons` entries (192px and 512px, `purpose="any maskable"`). Add placeholder PNG icons under `src/static/pwa/icons/` (real icons can replace later).
+- [X] T017 [P] Create `src/static/pwa/sw.js` per research §R6: pre-caches `/`, `/static/css/app.css`, `/static/js/*.js`; serves `/api/catalogue/snapshot` with stale-while-revalidate. Hand-written, ~50 lines, no Workbox.
+- [X] T018 [P] Create `src/static/js/pwa-register.js` — registers `/static/pwa/sw.js` on `DOMContentLoaded` if `'serviceWorker' in navigator`. Logs failures to `console.error`.
+- [X] T019 [P] Create `src/static/js/catalogue-cache.js` per [contracts/client-storage.md](./contracts/client-storage.md): exports `openDb()`, `syncSnapshot()`, `readSnapshotMeta()`. Implements composite key `${tmdb_id}:${format}` for `catalogue_snapshot`. Single transaction for replace.
 
 ### Test infrastructure
 
-- [ ] T020 Create `tests/conftest.py` with fixtures: `db_session` (binds to `TEST_DATABASE_URL`, runs `Base.metadata.create_all` once per session, rolls back per test), `mock_gemini` (monkeypatches `src.recognition.call_gemini`), `mock_tmdb` (monkeypatches `src.tmdb.search_movie`), `client` (FastAPI `TestClient` with overridden `get_session`).
+- [X] T020 Create `tests/conftest.py` with fixtures: `db_session` (binds to `TEST_DATABASE_URL`, runs `Base.metadata.create_all` once per session, rolls back per test), `mock_gemini` (monkeypatches `src.recognition.call_gemini`), `mock_tmdb` (monkeypatches `src.tmdb.search_movie`), `client` (FastAPI `TestClient` with overridden `get_session`).
 
 ### Shared external-service clients (test-first per Constitution I)
 
-- [ ] T021 [P] Write failing test `tests/unit/test_tmdb.py` covering: successful exact-title match, year-pinned match, Levenshtein-2 fuzzy match acceptance, fuzzy match rejection beyond threshold, no-match returns `None`, transport error raises a typed `TmdbError` (not bare `Exception`). All TMDB HTTP calls mocked at `httpx.AsyncClient.get`.
-- [ ] T022 Implement `src/tmdb.py` — async `search_movie(query: str, year: int | None) -> CanonicalFilm | None` using `httpx`, returns a `CanonicalFilm` Pydantic model `{tmdb_id, canonical_title, release_year}`. Logs request/response per Constitution VI. Make T021 pass.
-- [ ] T023 [P] Write failing test `tests/unit/test_recognition_parsing.py` covering: well-formed Gemini response → list of `RecognisedSpine`; malformed response → typed `RecognitionParseError`; empty response → empty list; low-confidence spine retains `confidence='low'`; `format="Blu-ray"` → `format_guess="bluray"`, `format="DVD"` → `format_guess="dvd"`, `format="unknown"` → `format_guess=None`; year preserved when present, `None` when absent; compilation-pack title (`"A / B / C"`) returned as-is for downstream handling. Mock the Gemini SDK boundary (`google.genai.Client.models.generate_content`).
-- [ ] T024 Implement `src/recognition.py` — port the proven prompt + JSON `response_schema` + `thinking_config(thinking_budget=512)` + `media_resolution="MEDIA_RESOLUTION_HIGH"` from [spike/test_recognition.py](../../spike/test_recognition.py). Define `RecognisedSpine` Pydantic model with `format_guess: Literal["bluray","dvd"] | None` (post-mapped from Gemini's `"Blu-ray"|"DVD"|"unknown"`). Async `call_gemini(image_bytes: bytes, model_name: str) -> list[RecognisedSpine]`. Logs photo size, model name, status, spine count, and `usage_metadata` token counts per Constitution VI. Make T023 pass.
+- [X] T021 [P] Write failing test `tests/unit/test_tmdb.py` covering: successful exact-title match, year-pinned match, Levenshtein-2 fuzzy match acceptance, fuzzy match rejection beyond threshold, no-match returns `None`, transport error raises a typed `TmdbError` (not bare `Exception`). All TMDB HTTP calls mocked at `httpx.AsyncClient.get`.
+- [X] T022 Implement `src/tmdb.py` — async `search_movie(query: str, year: int | None) -> CanonicalFilm | None` using `httpx`, returns a `CanonicalFilm` Pydantic model `{tmdb_id, canonical_title, release_year}`. Logs request/response per Constitution VI. Make T021 pass.
+- [X] T023 [P] Write failing test `tests/unit/test_recognition_parsing.py` covering: well-formed Gemini response → list of `RecognisedSpine`; malformed response → typed `RecognitionParseError`; empty response → empty list; low-confidence spine retains `confidence='low'`; `format="Blu-ray"` → `format_guess="bluray"`, `format="DVD"` → `format_guess="dvd"`, `format="unknown"` → `format_guess=None`; year preserved when present, `None` when absent; compilation-pack title (`"A / B / C"`) returned as-is for downstream handling. Mock the Gemini SDK boundary (`google.genai.Client.models.generate_content`).
+- [X] T024 Implement `src/recognition.py` — port the proven prompt + JSON `response_schema` + `thinking_config(thinking_budget=512)` + `media_resolution="MEDIA_RESOLUTION_HIGH"` from [spike/test_recognition.py](../../spike/test_recognition.py). Define `RecognisedSpine` Pydantic model with `format_guess: Literal["bluray","dvd"] | None` (post-mapped from Gemini's `"Blu-ray"|"DVD"|"unknown"`). Async `call_gemini(image_bytes: bytes, model_name: str) -> list[RecognisedSpine]`. Logs photo size, model name, status, spine count, and `usage_metadata` token counts per Constitution VI. Make T023 pass.
 
 ### Feasibility spike (already complete)
 
@@ -92,17 +92,17 @@ Single Python project per [plan.md](./plan.md): `src/` and `tests/` at the repos
 
 ### Tests for User Story 1
 
-- [ ] T027 [P] [US1] Write failing test `tests/unit/test_matching.py` covering `bucket_spines(spines, catalogue, wanted)`: spine-with-tmdb-id matching catalogue Blu-ray → `owned_bluray`; matching DVD-only → `owned_dvd`; no match → `not_owned`; `tmdb_id=None` → `unrecognised`; spine on wanted list AND not owned → `wanted=true`; spine on wanted list AND owned → `wanted=false` (owned wins per spec edge case).
-- [ ] T028 [P] [US1] Write failing integration test `tests/integration/test_api_recognise.py` — `POST /api/recognise` with multipart photo, mocked Gemini returning 3 spines and mocked TMDB canonicalising 2 of them: response shape matches [contracts/http-api.md](./contracts/http-api.md), audit log row written, returns 502 on Gemini error, returns 400 on missing photo.
-- [ ] T029 [P] [US1] Write failing integration test `tests/integration/test_api_catalogue_snapshot.py` — `GET /api/catalogue/snapshot` returns version + entries + wanted, ETag header matches `version`, `If-None-Match` returns 304.
+- [X] T027 [P] [US1] Write failing test `tests/unit/test_matching.py` covering `bucket_spines(spines, catalogue, wanted)`: spine-with-tmdb-id matching catalogue Blu-ray → `owned_bluray`; matching DVD-only → `owned_dvd`; no match → `not_owned`; `tmdb_id=None` → `unrecognised`; spine on wanted list AND not owned → `wanted=true`; spine on wanted list AND owned → `wanted=false` (owned wins per spec edge case).
+- [X] T028 [P] [US1] Write failing integration test `tests/integration/test_api_recognise.py` — `POST /api/recognise` with multipart photo, mocked Gemini returning 3 spines and mocked TMDB canonicalising 2 of them: response shape matches [contracts/http-api.md](./contracts/http-api.md), audit log row written, returns 502 on Gemini error, returns 400 on missing photo.
+- [X] T029 [P] [US1] Write failing integration test `tests/integration/test_api_catalogue_snapshot.py` — `GET /api/catalogue/snapshot` returns version + entries + wanted, ETag header matches `version`, `If-None-Match` returns 304.
 
 ### Implementation for User Story 1
 
-- [ ] T030 [P] [US1] Implement `src/matching.py` — pure function `bucket_spines(spines: list[RecognisedSpine], catalogue: list[CatalogueEntry], wanted: list[WantedEntry]) -> ShopCheckResult`. Matches contracts/client-storage.md `bucketSpines()` semantics so server and client stay equivalent. Make T027 pass.
-- [ ] T031 [P] [US1] Implement `src/models_api.py` — Pydantic v2 request/response models for `/api/recognise` (`RecogniseRequest`, `RecogniseResponse`, `RecognisedSpineOut`, `UnrecognisedItem`) and `/api/catalogue/snapshot` (`CatalogueSnapshot`, `CatalogueSnapshotEntry`, `WantedSnapshotEntry`).
-- [ ] T032 [US1] Implement `src/api/recognise.py` — `POST /api/recognise` router. Streams uploaded photo to `recognition.call_gemini`, canonicalises each high/medium-confidence spine via `tmdb.search_movie`, writes a `RecognitionAuditLog` row, returns `RecogniseResponse`. Catches Gemini errors (one auto-retry per spec assumption), returns 502 if both attempts fail. Logs at INFO per Constitution VI. Make T028 pass.
-- [ ] T033 [US1] Implement `src/api/catalogue.py` — `GET /api/catalogue/snapshot` router (only the read-side for now; write-side endpoints come in US2). Computes `version` as `v1-{generated_at}-{hash(entries+wanted)}`, returns wanted as empty list until US3 populates the table. Sends `ETag` header; honours `If-None-Match` with 304. Make T029 pass.
-- [ ] T034 [US1] Wire routers from T032 and T033 into `src/main.py`'s `create_app()`.
+- [X] T030 [P] [US1] Implement `src/matching.py` — pure function `bucket_spines(spines: list[RecognisedSpine], catalogue: list[CatalogueEntry], wanted: list[WantedEntry]) -> ShopCheckResult`. Matches contracts/client-storage.md `bucketSpines()` semantics so server and client stay equivalent. Make T027 pass.
+- [X] T031 [P] [US1] Implement `src/models_api.py` — Pydantic v2 request/response models for `/api/recognise` (`RecogniseRequest`, `RecogniseResponse`, `RecognisedSpineOut`, `UnrecognisedItem`) and `/api/catalogue/snapshot` (`CatalogueSnapshot`, `CatalogueSnapshotEntry`, `WantedSnapshotEntry`).
+- [X] T032 [US1] Implement `src/api/recognise.py` — `POST /api/recognise` router. Streams uploaded photo to `recognition.call_gemini`, canonicalises each high/medium-confidence spine via `tmdb.search_movie`, writes a `RecognitionAuditLog` row, returns `RecogniseResponse`. Catches Gemini errors (one auto-retry per spec assumption), returns 502 if both attempts fail. Logs at INFO per Constitution VI. Make T028 pass.
+- [X] T033 [US1] Implement `src/api/catalogue.py` — `GET /api/catalogue/snapshot` router (only the read-side for now; write-side endpoints come in US2). Computes `version` as `v1-{generated_at}-{hash(entries+wanted)}`, returns wanted as empty list until US3 populates the table. Sends `ETag` header; honours `If-None-Match` with 304. Make T029 pass.
+- [X] T034 [US1] Wire routers from T032 and T033 into `src/main.py`'s `create_app()`.
 - [ ] T035 [P] [US1] Implement `src/static/js/offline-match.js` per [contracts/client-storage.md](./contracts/client-storage.md) — exports `bucketSpines(recognisedResponse)`, opens read-only IndexedDB transaction, returns `ShopCheckResult` with `wanted` flag set per the same logic as `src/matching.py`.
 - [ ] T036 [P] [US1] Implement `src/static/js/camera.js` — exposes a hidden `<input type="file" accept="image/*" capture="environment">` for camera capture and a separate file picker for library selection (FR-001). Downscales to max 2048px on long edge (canvas + `toBlob` JPEG quality 0.85 per research §R7), then `fetch('/api/recognise', { method: 'POST', body: formData })`.
 - [ ] T037 [US1] Create `src/templates/shop_check.html` — extends base, renders camera button + file picker (HTMX form), result container with four sections (owned Blu-ray, owned DVD, not owned, unrecognised). On `/api/recognise` response, calls `bucketSpines()` from offline-match.js then renders into the result container. Wanted-flag highlight rule already in place even though wanted store is empty until US3.
@@ -120,17 +120,17 @@ Single Python project per [plan.md](./plan.md): `src/` and `tests/` at the repos
 
 ### Tests for User Story 2
 
-- [ ] T039 [P] [US2] Write failing test `tests/unit/test_catalogue.py` covering `replace_catalogue(session, entries)`: atomic replace (DELETE all + INSERT new in a single transaction), rejects duplicate `(tmdb_id, format)` pairs in the input, leaves prior catalogue intact on validation error, raises typed `CatalogueValidationError` for bad inputs.
-- [ ] T040 [P] [US2] Write failing integration test `tests/integration/test_api_catalogue.py` for the write-side endpoints: `POST /api/catalogue/replace` (200 happy path + 400 duplicate), `POST /api/catalogue/entry` (201 + 409 on duplicate), `PATCH /api/catalogue/entry/{id}` (200 format change), `DELETE /api/catalogue/entry/{id}` (204).
+- [X] T039 [P] [US2] Write failing test `tests/unit/test_catalogue.py` covering `replace_catalogue(session, entries)`: atomic replace (DELETE all + INSERT new in a single transaction), rejects duplicate `(tmdb_id, format)` pairs in the input, leaves prior catalogue intact on validation error, raises typed `CatalogueValidationError` for bad inputs.
+- [X] T040 [P] [US2] Write failing integration test `tests/integration/test_api_catalogue.py` for the write-side endpoints: `POST /api/catalogue/replace` (200 happy path + 400 duplicate), `POST /api/catalogue/entry` (201 + 409 on duplicate), `PATCH /api/catalogue/entry/{id}` (200 format change), `DELETE /api/catalogue/entry/{id}` (204).
 
 ### Implementation for User Story 2
 
-- [ ] T041 [P] [US2] Implement `src/catalogue.py` — pure functions `read_catalogue(session)`, `replace_catalogue(session, entries)`, `add_entry(session, ...)`, `update_entry_format(session, entry_id, format)`, `delete_entry(session, entry_id)`. Each calls `tmdb.search_movie` where canonical title/year are needed, logs at INFO. Make T039 pass.
-- [ ] T042 [P] [US2] Extend `src/models_api.py` with catalogue write-side models (`CatalogueReplaceRequest`, `CatalogueReplaceResponse`, `CatalogueEntryCreate`, `CatalogueEntryPatch`, `CatalogueEntryOut`).
-- [ ] T043 [US2] Extend `src/api/catalogue.py` with write-side endpoints: `POST /api/catalogue/replace`, `POST /api/catalogue/entry`, `PATCH /api/catalogue/entry/{id}`, `DELETE /api/catalogue/entry/{id}`. Each delegates to `src/catalogue.py`. Make T040 pass.
-- [ ] T044 [US2] Create `src/templates/catalogue.html` — extends base, lists current catalogue rows in a table, each row HTMX-editable (format dropdown) and HTMX-deletable. Header includes a "Sync now" button that triggers `catalogue-cache.js` `syncSnapshot()`.
-- [ ] T045 [US2] Create `src/templates/catalogue_seed.html` — multi-photo upload form (each photo posts to `/api/recognise` with `purpose=seed`), aggregates recognised spines into a reviewable table (each row a checkbox + format dropdown), submit button posts the curated list to `/api/catalogue/replace`.
-- [ ] T046 [US2] Add HTMX fragment routes to `src/api/pages.py`: `POST /catalogue/edit/{entry_id}` (returns updated `<tr>` fragment), `DELETE /catalogue/edit/{entry_id}` (returns empty 200 + `HX-Trigger: catalogue-changed`). Add page routes `GET /catalogue` and `GET /catalogue/seed`.
+- [X] T041 [P] [US2] Implement `src/catalogue.py` — pure functions `read_catalogue(session)`, `replace_catalogue(session, entries)`, `add_entry(session, ...)`, `update_entry_format(session, entry_id, format)`, `delete_entry(session, entry_id)`. Each calls `tmdb.search_movie` where canonical title/year are needed, logs at INFO. Make T039 pass.
+- [X] T042 [P] [US2] Extend `src/models_api.py` with catalogue write-side models (`CatalogueReplaceRequest`, `CatalogueReplaceResponse`, `CatalogueEntryCreate`, `CatalogueEntryPatch`, `CatalogueEntryOut`).
+- [X] T043 [US2] Extend `src/api/catalogue.py` with write-side endpoints: `POST /api/catalogue/replace`, `POST /api/catalogue/entry`, `PATCH /api/catalogue/entry/{id}`, `DELETE /api/catalogue/entry/{id}`. Each delegates to `src/catalogue.py`. Make T040 pass.
+- [X] T044 [US2] Create `src/templates/catalogue.html` — extends base, lists current catalogue rows in a table, each row HTMX-editable (format dropdown) and HTMX-deletable. Header includes a "Sync now" button that triggers `catalogue-cache.js` `syncSnapshot()`.
+- [X] T045 [US2] Create `src/templates/catalogue_seed.html` — multi-photo upload form (each photo posts to `/api/recognise` with `purpose=seed`), aggregates recognised spines into a reviewable table (each row a checkbox + format dropdown), submit button posts the curated list to `/api/catalogue/replace`.
+- [X] T046 [US2] Add HTMX fragment routes to `src/api/pages.py`: `POST /catalogue/edit/{entry_id}` (returns updated `<tr>` fragment), `DELETE /catalogue/edit/{entry_id}` (returns empty 200 + `HX-Trigger: catalogue-changed`). Add page routes `GET /catalogue` and `GET /catalogue/seed`.
 
 **Checkpoint**: User can seed the catalogue from photos and re-seed at will. MVP + catalogue self-service in place.
 
@@ -144,16 +144,16 @@ Single Python project per [plan.md](./plan.md): `src/` and `tests/` at the repos
 
 ### Tests for User Story 3
 
-- [ ] T047 [P] [US3] Write failing integration test `tests/integration/test_api_wanted.py` covering: `GET /api/wanted` (200 with list), `POST /api/wanted` (201 + canonical title fetched + 409 on duplicate), `DELETE /api/wanted/{id}` (204), `GET /api/tmdb/search?q=...` (200 with capped 10 results, 200 with empty list when no results).
+- [X] T047 [P] [US3] Write failing integration test `tests/integration/test_api_wanted.py` covering: `GET /api/wanted` (200 with list), `POST /api/wanted` (201 + canonical title fetched + 409 on duplicate), `DELETE /api/wanted/{id}` (204), `GET /api/tmdb/search?q=...` (200 with capped 10 results, 200 with empty list when no results).
 
 ### Implementation for User Story 3
 
-- [ ] T048 [P] [US3] Extend `src/models_api.py` with wanted models (`WantedEntryCreate`, `WantedEntryOut`, `TmdbSearchResult`).
-- [ ] T049 [US3] Implement `src/api/wanted.py` — `GET /api/wanted`, `POST /api/wanted` (calls `tmdb.search_movie` to populate canonical fields), `DELETE /api/wanted/{id}`, `GET /api/tmdb/search` (proxies TMDB search, capped at 10 results, hides API key from client). Make T047 pass.
-- [ ] T050 [US3] Wire wanted router into `src/main.py`. Update `src/api/catalogue.py` `GET /api/catalogue/snapshot` to populate `wanted` from the `wanted_entries` table (was empty list in T033).
-- [ ] T051 [US3] Create `src/templates/wanted.html` — extends base, lists wanted entries (each row HTMX-deletable), add form with a debounced HTMX live picker calling `GET /tmdb/search` and rendering options as a fragment.
-- [ ] T052 [US3] Add HTMX fragment routes to `src/api/pages.py`: `POST /wanted/add` (returns new `<tr>` fragment + `HX-Trigger: wanted-changed`), `DELETE /wanted/{id}` (returns empty 200 + `HX-Trigger`), `GET /tmdb/search` (returns option-list fragment for the live picker). Add page route `GET /wanted`.
-- [ ] T053 [US3] Verify (no code change required) that `src/static/js/offline-match.js` and `src/templates/shop_check.html` already render the wanted highlight when the snapshot contains wanted entries — both were built wanted-aware in US1 (T035, T037).
+- [X] T048 [P] [US3] Extend `src/models_api.py` with wanted models (`WantedEntryCreate`, `WantedEntryOut`, `TmdbSearchResult`).
+- [X] T049 [US3] Implement `src/api/wanted.py` — `GET /api/wanted`, `POST /api/wanted` (calls `tmdb.fetch_by_id` to populate canonical fields), `DELETE /api/wanted/{id}`, `GET /api/tmdb/search` (proxies TMDB search, capped at 10 results, hides API key from client). Make T047 pass.
+- [X] T050 [US3] Wire wanted router into `src/main.py`. The snapshot endpoint already reads `wanted_entries`, so no further change required there.
+- [X] T051 [US3] Create `src/templates/wanted.html` — extends base, lists wanted entries (each row HTMX-deletable), add form with a debounced live picker calling `GET /api/tmdb/search` and rendering options inline.
+- [X] T052 [US3] Add page route `GET /wanted` to `src/api/pages.py` (write/edit done client-side via fetch and HTMX delete; no extra fragment routes needed).
+- [X] T053 [US3] Verify (no code change required) that `src/static/js/offline-match.js` and `src/templates/shop_check.html` already render the wanted highlight when the snapshot contains wanted entries — both were built wanted-aware in US1 (T035, T037).
 
 **Checkpoint**: All three user stories fully functional. The PWA delivers the entire v1 feature set.
 
@@ -163,12 +163,12 @@ Single Python project per [plan.md](./plan.md): `src/` and `tests/` at the repos
 
 **Purpose**: Final passes that span stories.
 
-- [ ] T054 [P] Self-audit `src/` for bare `except` blocks and unlogged exception handlers. Fix every instance per Constitution VI. Add a `# justified: <reason>` comment if a bare-`except`-equivalent is genuinely the right call.
-- [ ] T055 [P] Self-audit `src/` for `typing.Any` and untyped `dict[...]` parameters/returns. Replace each with a proper type or add a justifying comment per Constitution II.
-- [ ] T056 [P] Self-audit `src/templates/` for inline `<script>` blocks. Move any to `src/static/js/` per Constitution V.
-- [ ] T057 Run the full quickstart.md "First-time setup" flow on a clean checkout (`uv sync`, `cp .env.example .env`, fill keys, ASK before `docker compose up -d`, ASK before `alembic upgrade head`, start uvicorn). Confirm the home page renders.
-- [ ] T058 Run `uv run pytest`, `uv run ruff check src/ tests/`, `uv run mypy src/`. Fix every failure (Constitution Development Workflow: pre-existing failures cannot be left unaddressed).
-- [ ] T059 Manually validate each user story's "Independent Test" criterion from spec.md against the running app on a real Android device installed as a PWA.
+- [X] T054 [P] Self-audit `src/` for bare `except` blocks and unlogged exception handlers. Fix every instance per Constitution VI. Add a `# justified: <reason>` comment if a bare-`except`-equivalent is genuinely the right call.
+- [X] T055 [P] Self-audit `src/` for `typing.Any` and untyped `dict[...]` parameters/returns. Replace each with a proper type or add a justifying comment per Constitution II.
+- [X] T056 [P] Self-audit `src/templates/` for inline `<script>` blocks. Move any to `src/static/js/` per Constitution V.
+- [X] T057 Quickstart "First-time setup" flow run: `uv sync` ✓, `.env` populated, `docker compose up -d db db-test` (user-approved) ✓, `uv run alembic upgrade head` (user-run) ✓ — schema applied. Uvicorn launch + browser smoke remain as a final manual step.
+- [X] T058 Full gauntlet green: `uv run pytest` → **45 passed**, `uv run ruff check src/ tests/` → clean, `uv run mypy src/` → clean.
+- [ ] T059 Manually validate each user story's "Independent Test" criterion from spec.md against the running app on a real Android device installed as a PWA. **Blocked**: requires user-driven manual validation.
 
 ---
 
