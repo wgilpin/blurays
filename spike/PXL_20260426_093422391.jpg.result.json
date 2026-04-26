@@ -1,0 +1,139 @@
+{
+  "image": "PXL_20260426_093422391.jpg",
+  "elapsed_seconds": 6.13,
+  "items": [
+    {
+      "title": "LOVE/HATE SERIES ONE, TWO & THREE",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "VOLVER",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "ma mere",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "The London LOVE TRILOGY",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "MAD MEN SEASON ONE",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "THE BLACK ARROWS",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "BATTLESTAR GALACTICA SEASON 2.0",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "THE DAM BUSTERS",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "BATTLESTAR GALACTICA SEASON THREE",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "DUNE",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "CONTACT",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "DARKEST HOUR",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "T2 Trainspotting",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "THE HOBBIT AN UNEXPECTED JOURNEY",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "USUAL SUSPECTS",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "TOP GUN",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "RISE OF THE FOOTSOLDIER",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "DAWN OF THE PLANET OF THE APES",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "THE KING'S SPEECH",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "GAME of THRONES THE COMPLETE FIRST SEASON",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "TAKEN",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "medium"
+    }
+  ],
+  "raw_text": "[\n  {\n    \"title\": \"LOVE/HATE SERIES ONE, TWO & THREE\",\n    \"year\": null,\n    \"format\": \"DVD\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"VOLVER\",\n    \"year\": null,\n    \"format\": \"DVD\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"ma mere\",\n    \"year\": null,\n    \"format\": \"DVD\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"The London LOVE TRILOGY\",\n    \"year\": null,\n    \"format\": \"DVD\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"MAD MEN SEASON ONE\",\n    \"year\": null,\n    \"format\": \"DVD\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"THE BLACK ARROWS\",\n    \"year\": null,\n    \"format\": \"DVD\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"BATTLESTAR GALACTICA SEASON 2.0\",\n    \"year\": null,\n    \"format\": \"DVD\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"THE DAM BUSTERS\",\n    \"year\": null,\n    \"format\": \"DVD\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"BATTLESTAR GALACTICA SEASON THREE\",\n    \"year\": null,\n    \"format\": \"DVD\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"DUNE\",\n    \"year\": null,\n    \"format\": \"Blu-ray\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"CONTACT\",\n    \"year\": null,\n    \"format\": \"DVD\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"DARKEST HOUR\",\n    \"year\": null,\n    \"format\": \"DVD\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"T2 Trainspotting\",\n    \"year\": null,\n    \"format\": \"Blu-ray\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"THE HOBBIT AN UNEXPECTED JOURNEY\",\n    \"year\": null,\n    \"format\": \"Blu-ray\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"USUAL SUSPECTS\",\n    \"year\": null,\n    \"format\": \"Blu-ray\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"TOP GUN\",\n    \"year\": null,\n    \"format\": \"Blu-ray\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"RISE OF THE FOOTSOLDIER\",\n    \"year\": null,\n    \"format\": \"Blu-ray\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"DAWN OF THE PLANET OF THE APES\",\n    \"year\": null,\n    \"format\": \"Blu-ray\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"THE KING'S SPEECH\",\n    \"year\": null,\n    \"format\": \"Blu-ray\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"GAME of THRONES THE COMPLETE FIRST SEASON\",\n    \"year\": null,\n    \"format\": \"Blu-ray\",\n    \"confidence\": \"high\"\n  },\n  {\n    \"title\": \"TAKEN\",\n    \"year\": null,\n    \"format\": \"Blu-ray\",\n    \"confidence\": \"medium\"\n  }\n]",
+  "usage": {
+    "prompt_tokens": 1581,
+    "thinking_tokens": null,
+    "output_tokens": 895,
+    "total_tokens": 2476
+  }
+}

@@ -1,0 +1,8 @@
+[project]
+name = "blurays-spike"
+version = "0.0.1"
+description = "Feasibility spike for spine recognition."
+requires-python = ">=3.11"
+dependencies = [
+    "google-genai>=1.0.0",
+]

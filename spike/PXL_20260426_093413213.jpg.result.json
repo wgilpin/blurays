@@ -1,0 +1,115 @@
+{
+  "image": "PXL_20260426_093413213.jpg",
+  "elapsed_seconds": 5.0,
+  "items": [
+    {
+      "title": "X-MEN ORIGINS WOLVERINE",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "INCEPTION",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "THE DARK KNIGHT",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "TITANIC",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "THOR",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "MISSION: IMPOSSIBLE FALLOUT",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "SHERLOCK HOLMES A GAME OF SHADOWS",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "THE THEORY OF EVERYTHING",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "ZERO DARK THIRTY / LONE SURVIVOR / GREEN ZONE / CONTRABAND / SAFE HOUSE",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "MAD MEN SEASON TWO",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "THE DILEMMA",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "ZERO DARK THIRTY",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "BOHEMIAN RHAPSODY",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "STAR TREK INTO DARKNESS",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "INCEPTION",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "THE DARK KNIGHT RISES",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "TINKER TAILOR SOLDIER SPY",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    }
+  ],
+  "raw_text": "[\n  {\"title\": \"X-MEN ORIGINS WOLVERINE\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"},\n  {\"title\": \"INCEPTION\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"},\n  {\"title\": \"THE DARK KNIGHT\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"},\n  {\"title\": \"TITANIC\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"},\n  {\"title\": \"THOR\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"},\n  {\"title\": \"MISSION: IMPOSSIBLE FALLOUT\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"},\n  {\"title\": \"SHERLOCK HOLMES A GAME OF SHADOWS\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"},\n  {\"title\": \"THE THEORY OF EVERYTHING\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"},\n  {\"title\": \"ZERO DARK THIRTY / LONE SURVIVOR / GREEN ZONE / CONTRABAND / SAFE HOUSE\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"},\n  {\"title\": \"MAD MEN SEASON TWO\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"},\n  {\"title\": \"THE DILEMMA\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"},\n  {\"title\": \"ZERO DARK THIRTY\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"},\n  {\"title\": \"BOHEMIAN RHAPSODY\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"},\n  {\"title\": \"STAR TREK INTO DARKNESS\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"},\n  {\"title\": \"INCEPTION\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"},\n  {\"title\": \"THE DARK KNIGHT RISES\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"},\n  {\"title\": \"TINKER TAILOR SOLDIER SPY\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}\n]",
+  "usage": {
+    "prompt_tokens": 1581,
+    "thinking_tokens": null,
+    "output_tokens": 554,
+    "total_tokens": 2135
+  }
+}

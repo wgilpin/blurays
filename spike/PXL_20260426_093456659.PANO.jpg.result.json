@@ -1,0 +1,193 @@
+{
+  "image": "PXL_20260426_093456659.PANO.jpg",
+  "elapsed_seconds": 6.36,
+  "items": [
+    {
+      "title": "LOVE/HATE SERIES ONE, TWO & THREE",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "VOLVER",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "ma mere",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "The London LOVE TRILOGY PARIS, BRIXTON / SAREI, & TRAINERS / SOUL PATROL",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "MAD MEN SEASON ONE",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "THE BLACK ARROWS",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "BATTLESTAR GALACTICA SEASON 2.0",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "THE DAM BUSTERS",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "BATTLESTAR GALACTICA SEASON THREE",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "DUNE",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "CONTACT",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "DARKEST HOUR",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "T2 Trainspotting",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "THE HOBBIT AN UNEXPECTED JOURNEY",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "JAMES CAMERON'S AVATAR",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "X-MEN ORIGINS WOLVERINE",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "INCEPTION",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "THE DARK KNIGHT",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "TITANIC",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "THOR",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "MISSION: IMPOSSIBLE FALLOUT",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "SHERLOCK HOLMES A GAME OF SHADOWS",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "THE THEORY OF EVERYTHING",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "ZERO DARK THIRTY / LONE SURVIVOR / GREEN ZONE / CONTRABAND / SAFE HOUSE",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "MAD MEN SEASON TWO",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "DILEMMA",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "ZERO DARK THIRTY",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "BOHEMIAN RHAPSODY",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "STAR TREK INTO DARKNESS",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "INCEPTION",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    }
+  ],
+  "raw_text": "[{\"title\": \"LOVE/HATE SERIES ONE, TWO & THREE\", \"year\": null, \"format\": \"DVD\", \"confidence\": \"high\"}, {\"title\": \"VOLVER\", \"year\": null, \"format\": \"DVD\", \"confidence\": \"high\"}, {\"title\": \"ma mere\", \"year\": null, \"format\": \"DVD\", \"confidence\": \"high\"}, {\"title\": \"The London LOVE TRILOGY PARIS, BRIXTON / SAREI, & TRAINERS / SOUL PATROL\", \"year\": null, \"format\": \"DVD\", \"confidence\": \"high\"}, {\"title\": \"MAD MEN SEASON ONE\", \"year\": null, \"format\": \"DVD\", \"confidence\": \"high\"}, {\"title\": \"THE BLACK ARROWS\", \"year\": null, \"format\": \"DVD\", \"confidence\": \"high\"}, {\"title\": \"BATTLESTAR GALACTICA SEASON 2.0\", \"year\": null, \"format\": \"DVD\", \"confidence\": \"high\"}, {\"title\": \"THE DAM BUSTERS\", \"year\": null, \"format\": \"DVD\", \"confidence\": \"high\"}, {\"title\": \"BATTLESTAR GALACTICA SEASON THREE\", \"year\": null, \"format\": \"DVD\", \"confidence\": \"high\"}, {\"title\": \"DUNE\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"CONTACT\", \"year\": null, \"format\": \"DVD\", \"confidence\": \"high\"}, {\"title\": \"DARKEST HOUR\", \"year\": null, \"format\": \"DVD\", \"confidence\": \"high\"}, {\"title\": \"T2 Trainspotting\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"THE HOBBIT AN UNEXPECTED JOURNEY\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"JAMES CAMERON'S AVATAR\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"X-MEN ORIGINS WOLVERINE\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"INCEPTION\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"THE DARK KNIGHT\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"TITANIC\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"THOR\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"MISSION: IMPOSSIBLE FALLOUT\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"SHERLOCK HOLMES A GAME OF SHADOWS\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"THE THEORY OF EVERYTHING\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"ZERO DARK THIRTY / LONE SURVIVOR / GREEN ZONE / CONTRABAND / SAFE HOUSE\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"MAD MEN SEASON TWO\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"DILEMMA\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"ZERO DARK THIRTY\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"BOHEMIAN RHAPSODY\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"STAR TREK INTO DARKNESS\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"INCEPTION\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}]",
+  "usage": {
+    "prompt_tokens": 1590,
+    "thinking_tokens": null,
+    "output_tokens": 892,
+    "total_tokens": 2482
+  }
+}

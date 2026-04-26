@@ -1,0 +1,121 @@
+{
+  "image": "PXL_20260426_093416888.jpg",
+  "elapsed_seconds": 5.14,
+  "items": [
+    {
+      "title": "DARKEST HOUR",
+      "year": null,
+      "format": "DVD",
+      "confidence": "high"
+    },
+    {
+      "title": "T2 Trainspotting",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "THE HOBBIT AN UNEXPECTED JOURNEY",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "THE USUAL SUSPECTS",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "TOP GUN UltraHD Blu-ray",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "RISE OF THE FOOTSOLDIER",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "DAWN OF THE PLANET OF THE APES",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "THE KING'S SPEECH",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "GAME OF THRONES THE COMPLETE FIRST SEASON",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "TAKEN",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "Breaking Bad THE COMPLETE SECOND SEASON",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "TRUE BLOOD SEASONS ONE, TWO & THREE",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "AVATAR",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "X-MEN ORIGINS WOLVERINE",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "INCEPTION",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "THE DARK KNIGHT",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "TITANIC",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    },
+    {
+      "title": "THOR",
+      "year": null,
+      "format": "Blu-ray",
+      "confidence": "high"
+    }
+  ],
+  "raw_text": "[{\"title\": \"DARKEST HOUR\", \"year\": null, \"format\": \"DVD\", \"confidence\": \"high\"}, {\"title\": \"T2 Trainspotting\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"THE HOBBIT AN UNEXPECTED JOURNEY\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"THE USUAL SUSPECTS\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"TOP GUN UltraHD Blu-ray\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"RISE OF THE FOOTSOLDIER\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"DAWN OF THE PLANET OF THE APES\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"THE KING'S SPEECH\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"GAME OF THRONES THE COMPLETE FIRST SEASON\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"TAKEN\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"Breaking Bad THE COMPLETE SECOND SEASON\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"TRUE BLOOD SEASONS ONE, TWO & THREE\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"AVATAR\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"X-MEN ORIGINS WOLVERINE\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"INCEPTION\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"THE DARK KNIGHT\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"TITANIC\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}, {\"title\": \"THOR\", \"year\": null, \"format\": \"Blu-ray\", \"confidence\": \"high\"}]",
+  "usage": {
+    "prompt_tokens": 1581,
+    "thinking_tokens": null,
+    "output_tokens": 536,
+    "total_tokens": 2117
+  }
+}
