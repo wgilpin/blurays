@@ -1,0 +1,1297 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:drift/drift.dart' as drift;
+import 'package:dio/dio.dart';
+import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
+
+// Local Imports
+import 'theme.dart';
+import 'database.dart';
+import 'matching.dart';
+import 'api.dart';
+
+// Single global references for simplicity in this serverless app
+late AppDatabase db;
+const secureStorage = FlutterSecureStorage();
+late ImagePicker imagePicker;
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  db = AppDatabase();
+  imagePicker = ImagePicker();
+  runApp(const MyApp());
+}
+
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Blu-ray Dedup',
+      theme: IndustrialSepiaTheme.themeData,
+      home: const MainNavigationScreen(),
+      debugShowCheckedModeBanner: false,
+    );
+  }
+}
+
+class MainNavigationScreen extends StatefulWidget {
+  const MainNavigationScreen({super.key});
+
+  @override
+  State<MainNavigationScreen> createState() => _MainNavigationScreenState();
+}
+
+class _MainNavigationScreenState extends State<MainNavigationScreen> {
+  int _currentIndex = 0;
+
+  final List<Widget> _screens = [
+    const ShopCheckTab(),
+    const CatalogueTab(),
+    const WantedListTab(),
+    const SettingsTab(),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: IndustrialSepiaTheme.surfaceBase,
+        surfaceTintColor: Colors.transparent,
+        title: Text(
+          'BLU-RAY & DVD LEDGER',
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.bold,
+            letterSpacing: 1.5,
+          ),
+        ),
+        centerTitle: true,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(
+            color: IndustrialSepiaTheme.dividerBrown,
+            height: 1,
+          ),
+        ),
+      ),
+      body: IndexedStack(
+        index: _currentIndex,
+        children: _screens,
+      ),
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          border: Border(
+            top: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
+          ),
+        ),
+        child: BottomNavigationBar(
+          currentIndex: _currentIndex,
+          onTap: (index) {
+            setState(() {
+              _currentIndex = index;
+            });
+          },
+          backgroundColor: IndustrialSepiaTheme.surfaceContainer,
+          selectedItemColor: IndustrialSepiaTheme.primaryDark,
+          unselectedItemColor: IndustrialSepiaTheme.secondaryCoffee,
+          selectedLabelStyle: theme.textTheme.labelSmall?.copyWith(fontWeight: FontWeight.bold),
+          unselectedLabelStyle: theme.textTheme.labelSmall,
+          type: BottomNavigationBarType.fixed,
+          elevation: 0,
+          items: const [
+            BottomNavigationBarItem(
+              icon: Icon(Icons.camera_alt_outlined),
+              activeIcon: Icon(Icons.camera_alt),
+              label: 'SHOP CHECK',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.list_alt_outlined),
+              activeIcon: Icon(Icons.list_alt),
+              label: 'CATALOGUE',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.bookmark_outline),
+              activeIcon: Icon(Icons.bookmark),
+              label: 'WANTED',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.settings_outlined),
+              activeIcon: Icon(Icons.settings),
+              label: 'SETTINGS',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ----------------------------------------------------
+// TAB 1: SHOP CHECK
+// ----------------------------------------------------
+class ShopCheckTab extends StatefulWidget {
+  const ShopCheckTab({super.key});
+
+  @override
+  State<ShopCheckTab> createState() => _ShopCheckTabState();
+}
+
+class _ShopCheckTabState extends State<ShopCheckTab> {
+  bool _isLoading = false;
+  String? _statusMessage;
+  ShopCheckResult? _result;
+
+  Future<void> _processImage(XFile file) async {
+    setState(() {
+      _isLoading = true;
+      _result = null;
+      _statusMessage = 'Reading image metadata...';
+    });
+
+    try {
+      // 1. Fetch credentials
+      final geminiKey = await secureStorage.read(key: 'gemini_api_key') ?? '';
+      final tmdbKey = await secureStorage.read(key: 'tmdb_api_key') ?? '';
+
+      if (geminiKey.isEmpty) {
+        throw Exception('Gemini API key is missing. Please configure it in Settings.');
+      }
+
+      setState(() {
+        _statusMessage = 'Analyzing cases with Gemini Flash...';
+      });
+
+      final bytes = await file.readAsBytes();
+
+      // 2. Call Gemini
+      final geminiClient = GeminiClient(geminiKey);
+      final rawSpines = await geminiClient.extractSpines(bytes);
+
+      if (rawSpines.isEmpty) {
+        setState(() {
+          _isLoading = false;
+          _statusMessage = 'No DVD or Blu-ray cases detected on the shelf.';
+        });
+        return;
+      }
+
+      setState(() {
+        _statusMessage = 'Resolving ${rawSpines.length} spines against TMDB...';
+      });
+
+      // 3. Concurrent TMDB Lookups
+      final tmdbClient = tmdbKey.isNotEmpty ? TmdbClient(tmdbKey) : null;
+      final List<CanonicalSpine> canonicalised = await Future.wait(
+        rawSpines.map((spine) async {
+          if (spine.confidence == 'low' || tmdbClient == null) {
+            return CanonicalSpine(spine: spine, tmdbId: null, canonicalTitle: null, releaseYear: null);
+          }
+          try {
+            final hit = await tmdbClient.searchMovie(spine.rawTitle, spine.year);
+            return CanonicalSpine(
+              spine: spine,
+              tmdbId: hit?.tmdbId,
+              canonicalTitle: hit?.canonicalTitle,
+              releaseYear: hit?.releaseYear,
+            );
+          } catch (_) {
+            return CanonicalSpine(spine: spine, tmdbId: null, canonicalTitle: null, releaseYear: null);
+          }
+        }),
+      );
+
+      setState(() {
+        _statusMessage = 'Comparing against local inventory...';
+      });
+
+      // 4. Query Database
+      final catRows = await db.select(db.catalogueEntries).get();
+      final catItems = catRows.map((r) => CatalogueItem(
+        id: r.id,
+        tmdbId: r.tmdbId,
+        canonicalTitle: r.canonicalTitle,
+        releaseYear: r.releaseYear,
+        format: r.format,
+        sourceConfidence: r.sourceConfidence,
+      )).toList();
+
+      final wantedRows = await db.select(db.wantedEntries).get();
+      final wantedItems = wantedRows.map((r) => WantedItem(
+        id: r.id,
+        tmdbId: r.tmdbId,
+        canonicalTitle: r.canonicalTitle,
+        releaseYear: r.releaseYear,
+      )).toList();
+
+      // 5. Run matching engine
+      final processor = MatchingProcessor(catItems, wantedItems);
+      final checkResult = processor.bucketSpines(canonicalised);
+
+      // 6. Log audit
+      await db.into(db.recognitionAuditLogs).insert(
+        RecognitionAuditLogsCompanion.insert(
+          purpose: 'shop_check',
+          photoBytesSize: bytes.length,
+          modelName: 'gemini-2.5-flash',
+          geminiStatus: 'OK',
+          spinesReturned: rawSpines.length,
+          tmdbLookups: canonicalised.where((c) => c.tmdbId != null).length,
+          durationMs: 0, // Placeholder
+        ),
+      );
+
+      setState(() {
+        _result = checkResult;
+        _isLoading = false;
+        _statusMessage = null;
+      });
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+        _statusMessage = 'Error: ${e.toString().replaceAll('Exception: ', '')}';
+      });
+    }
+  }
+
+  Future<void> _capturePhoto(ImageSource source) async {
+    try {
+      final image = await imagePicker.pickImage(
+        source: source,
+        maxWidth: 2048,
+        maxHeight: 2048,
+        imageQuality: 85,
+      );
+      if (image != null) {
+        await _processImage(image);
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to capture photo: $e')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'CHECK SHOP SHELF',
+                style: theme.textTheme.headlineMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Photograph a charity shop shelf spine-on to see what is missing or wanted.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee),
+              ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: SepiaButton(
+                      text: 'Take Photo',
+                      onClick: _isLoading ? null : () => _capturePhoto(ImageSource.camera),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: SepiaButton(
+                      text: 'Select Gallery',
+                      isSecondary: true,
+                      onClick: _isLoading ? null : () => _capturePhoto(ImageSource.gallery),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              if (_isLoading) ...[
+                const LinearProgressIndicator(
+                  color: IndustrialSepiaTheme.primaryDark,
+                  backgroundColor: IndustrialSepiaTheme.surfaceContainer,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  _statusMessage ?? 'Processing...',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontStyle: FontStyle.italic,
+                    color: IndustrialSepiaTheme.secondaryCoffee,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ] else if (_statusMessage != null) ...[
+                BrutalistBanner(text: _statusMessage!, icon: Icons.warning_amber_outlined),
+              ],
+              if (_result != null) ...[
+                Expanded(
+                  child: DefaultTabController(
+                    length: 4,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TabBar(
+                          isScrollable: false,
+                          indicatorColor: IndustrialSepiaTheme.primaryDark,
+                          labelColor: IndustrialSepiaTheme.primaryDark,
+                          unselectedLabelColor: IndustrialSepiaTheme.secondaryCoffee,
+                          labelStyle: theme.textTheme.labelSmall?.copyWith(fontWeight: FontWeight.bold),
+                          tabs: [
+                            Tab(text: 'WANTED (${_result!.notOwned.where((e) => e.wanted).length})'),
+                            Tab(text: 'NEW (${_result!.notOwned.where((e) => !e.wanted).length})'),
+                            Tab(text: 'OWNED (${_result!.ownedBluray.length + _result!.ownedDvd.length})'),
+                            Tab(text: 'LOW (${_result!.unrecognised.length})'),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Expanded(
+                          child: TabBarView(
+                            children: [
+                              _buildResultList(_result!.notOwned.where((e) => e.wanted).toList()),
+                              _buildResultList(_result!.notOwned.where((e) => !e.wanted).toList()),
+                              _buildResultList([
+                                ..._result!.ownedBluray,
+                                ..._result!.ownedDvd,
+                              ]),
+                              _buildUnrecognisedList(_result!.unrecognised),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildResultList(List<BucketEntry> items) {
+    if (items.isEmpty) {
+      return const Center(
+        child: Text(
+          'No titles in this category.',
+          style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee, fontStyle: FontStyle.italic),
+        ),
+      );
+    }
+
+    return ListView.builder(
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        String ownedFmt = 'Not Owned';
+        if (_result!.ownedBluray.contains(item)) ownedFmt = 'Owned (BR)';
+        if (_result!.ownedDvd.contains(item)) ownedFmt = 'Owned (DVD)';
+
+        return LedgerRow(
+          title: item.canonicalTitle,
+          format: item.formatGuess ?? 'unknown',
+          statusText: item.wanted ? 'Wanted' : ownedFmt,
+          isWantedHighlight: item.wanted,
+        );
+      },
+    );
+  }
+
+  Widget _buildUnrecognisedList(List<RecognisedSpine> items) {
+    if (items.isEmpty) {
+      return const Center(
+        child: Text(
+          'No unrecognised titles.',
+          style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee, fontStyle: FontStyle.italic),
+        ),
+      );
+    }
+
+    return ListView.builder(
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        return LedgerRow(
+          title: item.rawTitle.isEmpty ? '[Obscured spine]' : item.rawTitle,
+          format: item.formatGuess ?? 'unknown',
+          statusText: 'Low Confidence',
+          isWantedHighlight: false,
+        );
+      },
+    );
+  }
+}
+
+// Custom Brutalist Ledger Line Row
+class LedgerRow extends StatelessWidget {
+  final String title;
+  final String format;
+  final String statusText;
+  final bool isWantedHighlight;
+
+  const LedgerRow({
+    super.key,
+    required this.title,
+    required this.format,
+    required this.statusText,
+    required this.isWantedHighlight,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: isWantedHighlight ? IndustrialSepiaTheme.accentOrange : Colors.transparent,
+        border: const Border(
+          bottom: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
+        ),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                    color: IndustrialSepiaTheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  format.toUpperCase(),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: IndustrialSepiaTheme.secondaryCoffee,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: isWantedHighlight 
+                  ? IndustrialSepiaTheme.primaryDark 
+                  : IndustrialSepiaTheme.surfaceContainer,
+              border: Border.all(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
+            ),
+            child: Text(
+              statusText.toUpperCase(),
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                color: isWantedHighlight 
+                    ? IndustrialSepiaTheme.surfaceBase 
+                    : IndustrialSepiaTheme.onSurface,
+              ),
+            ),
+          )
+        ],
+      ),
+    );
+  }
+}
+
+// ----------------------------------------------------
+// TAB 2: CATALOGUE TAB
+// ----------------------------------------------------
+class CatalogueTab extends StatefulWidget {
+  const CatalogueTab({super.key});
+
+  @override
+  State<CatalogueTab> createState() => _CatalogueTabState();
+}
+
+class _CatalogueTabState extends State<CatalogueTab> {
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'OWNED COLLECTION',
+                style: theme.textTheme.headlineMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _searchController,
+                onChanged: (val) {
+                  setState(() {
+                    _searchQuery = val;
+                  });
+                },
+                decoration: const InputDecoration(
+                  labelText: 'SEARCH CATALOGUE',
+                  prefixIcon: Icon(Icons.search, color: IndustrialSepiaTheme.primaryDark),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Expanded(
+                child: StreamBuilder<List<CatalogueEntry>>(
+                  stream: db.select(db.catalogueEntries).watch(),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(child: CircularProgressIndicator(color: IndustrialSepiaTheme.primaryDark));
+                    }
+
+                    final list = snapshot.data ?? [];
+                    final filtered = list.where((item) {
+                      if (_searchQuery.isEmpty) return true;
+                      return item.canonicalTitle.toLowerCase().contains(_searchQuery.toLowerCase());
+                    }).toList();
+
+                    if (filtered.isEmpty) {
+                      return const Center(
+                        child: Text(
+                          'No films found in catalogue.',
+                          style: TextStyle(fontStyle: FontStyle.italic, color: IndustrialSepiaTheme.secondaryCoffee),
+                        ),
+                      );
+                    }
+
+                    return ListView.builder(
+                      itemCount: filtered.length,
+                      itemBuilder: (context, index) {
+                        final entry = filtered[index];
+                        return Container(
+                          decoration: const BoxDecoration(
+                            border: Border(bottom: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0)),
+                          ),
+                          child: ListTile(
+                            title: Text(entry.canonicalTitle, style: const TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: Text('${entry.format.toUpperCase()} • ${entry.releaseYear ?? "Unknown Year"}'),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete_outline, color: IndustrialSepiaTheme.errorRed),
+                              onPressed: () => _deleteEntry(entry),
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 16),
+              SepiaButton(
+                text: 'Add Title Manually',
+                onClick: () => _showAddDialog(context),
+              )
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _deleteEntry(CatalogueEntry entry) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: IndustrialSepiaTheme.surfaceBase,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+        title: const Text('DELETE ENTRY', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Text('Are you sure you want to remove ${entry.canonicalTitle} from your collection?'),
+        actions: [
+          TextButton(
+            child: const Text('CANCEL', style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee)),
+            onPressed: () => Navigator.of(ctx).pop(false),
+          ),
+          TextButton(
+            child: const Text('DELETE', style: TextStyle(color: IndustrialSepiaTheme.errorRed, fontWeight: FontWeight.bold)),
+            onPressed: () => Navigator.of(ctx).pop(true),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      await (db.delete(db.catalogueEntries)..where((tbl) => tbl.id.equals(entry.id))).go();
+    }
+  }
+
+  void _showAddDialog(BuildContext context) {
+    final titleController = TextEditingController();
+    final yearController = TextEditingController();
+    String format = 'bluray';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setStateDialog) => AlertDialog(
+          backgroundColor: IndustrialSepiaTheme.surfaceBase,
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+          title: const Text('MANUAL ADD TO CATALOGUE', style: TextStyle(fontWeight: FontWeight.bold)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleController,
+                  decoration: const InputDecoration(labelText: 'FILM TITLE'),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: yearController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'RELEASE YEAR (OPTIONAL)'),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  value: format,
+                  decoration: const InputDecoration(labelText: 'FORMAT'),
+                  dropdownColor: IndustrialSepiaTheme.surfaceBase,
+                  items: const [
+                    DropdownMenuItem(value: 'bluray', child: Text('BLU-RAY')),
+                    DropdownMenuItem(value: 'dvd', child: Text('DVD')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) {
+                      setStateDialog(() {
+                        format = val;
+                      });
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              child: const Text('CANCEL', style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee)),
+              onPressed: () => Navigator.of(ctx).pop(),
+            ),
+            TextButton(
+              child: const Text('SAVE', style: TextStyle(color: IndustrialSepiaTheme.primaryDark, fontWeight: FontWeight.bold)),
+              onPressed: () async {
+                final title = titleController.text.trim();
+                final year = int.tryParse(yearController.text);
+                if (title.isNotEmpty) {
+                  await db.into(db.catalogueEntries).insert(
+                    CatalogueEntriesCompanion.insert(
+                      canonicalTitle: title,
+                      releaseYear: drift.Value(year),
+                      format: format,
+                      sourceConfidence: 'high',
+                    ),
+                  );
+                  Navigator.of(ctx).pop();
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ----------------------------------------------------
+// TAB 3: WANTED LIST TAB
+// ----------------------------------------------------
+class WantedListTab extends StatefulWidget {
+  const WantedListTab({super.key});
+
+  @override
+  State<WantedListTab> createState() => _WantedListTabState();
+}
+
+class _WantedListTabState extends State<WantedListTab> {
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'WANTED WISHLIST',
+                style: theme.textTheme.headlineMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Priority films you are actively searching for in shops.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee),
+              ),
+              const SizedBox(height: 24),
+              Expanded(
+                child: StreamBuilder<List<WantedEntry>>(
+                  stream: db.select(db.wantedEntries).watch(),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(child: CircularProgressIndicator(color: IndustrialSepiaTheme.primaryDark));
+                    }
+
+                    final list = snapshot.data ?? [];
+                    if (list.isEmpty) {
+                      return const Center(
+                        child: Text(
+                          'Your wanted list is currently empty.',
+                          style: TextStyle(fontStyle: FontStyle.italic, color: IndustrialSepiaTheme.secondaryCoffee),
+                        ),
+                      );
+                    }
+
+                    return ListView.builder(
+                      itemCount: list.length,
+                      itemBuilder: (context, index) {
+                        final entry = list[index];
+                        return Container(
+                          decoration: const BoxDecoration(
+                            border: Border(bottom: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0)),
+                          ),
+                          child: ListTile(
+                            title: Text(entry.canonicalTitle, style: const TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: Text('Released: ${entry.releaseYear}'),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.bookmark_remove_outlined, color: IndustrialSepiaTheme.errorRed),
+                              onPressed: () async {
+                                await (db.delete(db.wantedEntries)..where((tbl) => tbl.id.equals(entry.id))).go();
+                              },
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 16),
+              SepiaButton(
+                text: 'Search TMDB & Add',
+                onClick: () => _showSearchWantedDialog(context),
+              )
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showSearchWantedDialog(BuildContext context) {
+    final searchController = TextEditingController();
+    bool isSearching = false;
+    List<TmdbSearchHit> searchHits = [];
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setStateDialog) {
+          Future<void> performSearch() async {
+            final query = searchController.text.trim();
+            if (query.isEmpty) return;
+
+            setStateDialog(() {
+              isSearching = true;
+              searchHits = [];
+            });
+
+            try {
+              final tmdbKey = await secureStorage.read(key: 'tmdb_api_key') ?? '';
+              if (tmdbKey.isEmpty) {
+                throw Exception('Please configure a TMDB API key in Settings.');
+              }
+
+              // Reuse Dio parameters from TmdbClient directly to make a rapid raw query
+              final dio = Dio();
+              final response = await dio.get(
+                'https://api.themoviedb.org/3/search/movie',
+                queryParameters: {
+                  'api_key': tmdbKey,
+                  'query': query,
+                  'include_adult': 'false',
+                  'language': 'en-US',
+                },
+              );
+
+              final List results = response.data['results'] ?? [];
+              final List<TmdbSearchHit> hits = [];
+              for (var raw in results) {
+                final id = raw['id'];
+                final title = raw['title'] ?? raw['original_title'] ?? '';
+                final dateStr = raw['release_date'] as String?;
+                int? year;
+                if (dateStr != null && dateStr.length >= 4) {
+                  year = int.tryParse(dateStr.substring(0, 4));
+                }
+
+                if (id != null && title.isNotEmpty && year != null) {
+                  hits.add(TmdbSearchHit(tmdbId: id, title: title, releaseYear: year));
+                }
+              }
+
+              setStateDialog(() {
+                searchHits = hits;
+                isSearching = false;
+              });
+            } catch (e) {
+              setStateDialog(() {
+                isSearching = false;
+              });
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Search failed: $e')),
+              );
+            }
+          }
+
+          return AlertDialog(
+            backgroundColor: IndustrialSepiaTheme.surfaceBase,
+            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+            title: const Text('SEARCH TMDB', style: TextStyle(fontWeight: FontWeight.bold)),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: searchController,
+                          decoration: const InputDecoration(labelText: 'MOVIE TITLE'),
+                          onSubmitted: (_) => performSearch(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        icon: const Icon(Icons.search, color: IndustrialSepiaTheme.primaryDark),
+                        onPressed: performSearch,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  if (isSearching)
+                    const Center(child: CircularProgressIndicator(color: IndustrialSepiaTheme.primaryDark))
+                  else
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: searchHits.length,
+                        itemBuilder: (context, index) {
+                          final hit = searchHits[index];
+                          return ListTile(
+                            title: Text(hit.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: Text('Released: ${hit.releaseYear}'),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.bookmark_add, color: IndustrialSepiaTheme.primaryDark),
+                              onPressed: () async {
+                                try {
+                                  await db.into(db.wantedEntries).insert(
+                                    WantedEntriesCompanion.insert(
+                                      tmdbId: hit.tmdbId,
+                                      canonicalTitle: hit.title,
+                                      releaseYear: hit.releaseYear,
+                                    ),
+                                  );
+                                  Navigator.of(ctx).pop();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('Added ${hit.title} to wishlist.')),
+                                  );
+                                } catch (_) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Title is already in wanted list.')),
+                                  );
+                                }
+                              },
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                child: const Text('CLOSE', style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee)),
+                onPressed: () => Navigator.of(ctx).pop(),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class TmdbSearchHit {
+  final int tmdbId;
+  final String title;
+  final int releaseYear;
+
+  TmdbSearchHit({
+    required this.tmdbId,
+    required this.title,
+    required this.releaseYear,
+  });
+}
+
+// ----------------------------------------------------
+// TAB 4: SETTINGS & BACKUPS
+// ----------------------------------------------------
+class SettingsTab extends StatefulWidget {
+  const SettingsTab({super.key});
+
+  @override
+  State<SettingsTab> createState() => _SettingsTabState();
+}
+
+class _SettingsTabState extends State<SettingsTab> {
+  final _geminiKeyController = TextEditingController();
+  final _tmdbKeyController = TextEditingController();
+  bool _isSeeding = false;
+  String? _seedStatus;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadKeys();
+  }
+
+  Future<void> _loadKeys() async {
+    final gemini = await secureStorage.read(key: 'gemini_api_key') ?? '';
+    final tmdb = await secureStorage.read(key: 'tmdb_api_key') ?? '';
+    setState(() {
+      _geminiKeyController.text = gemini;
+      _tmdbKeyController.text = tmdb;
+    });
+  }
+
+  Future<void> _saveKeys() async {
+    await secureStorage.write(key: 'gemini_api_key', value: _geminiKeyController.text.trim());
+    await secureStorage.write(key: 'tmdb_api_key', value: _tmdbKeyController.text.trim());
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Keys saved securely in device Keystore.')),
+    );
+  }
+
+  Future<void> _exportBackup() async {
+    try {
+      final catalogue = await db.getAllCatalogueCompanions();
+      final wanted = await db.select(db.wantedEntries).get();
+
+      final data = {
+        'catalogue': catalogue.map((e) => {
+          'id': e.id.value,
+          'tmdb_id': e.tmdbId.value,
+          'canonical_title': e.canonicalTitle.value,
+          'release_year': e.releaseYear.value,
+          'format': e.format.value,
+          'source_confidence': e.sourceConfidence.value,
+        }).toList(),
+        'wanted': wanted.map((e) => {
+          'tmdb_id': e.tmdbId,
+          'canonical_title': e.canonicalTitle,
+          'release_year': e.releaseYear,
+        }).toList(),
+      };
+
+      final jsonStr = const JsonEncoder.withIndent('  ').convert(data);
+      final bytes = utf8.encode(jsonStr);
+
+      final String? path = await FilePicker.platform.saveFile(
+        dialogTitle: 'Save Library Backup',
+        fileName: 'blurays_backup.json',
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+        bytes: Uint8List.fromList(bytes),
+      );
+
+      if (path != null) {
+        final file = File(path);
+        await file.writeAsBytes(bytes);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Backup saved successfully: ${p.basename(path)}')),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Backup failed: $e')),
+      );
+    }
+  }
+
+  Future<void> _importBackup() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+      );
+
+      if (result != null && result.files.single.path != null) {
+        final file = File(result.files.single.path!);
+        final content = await file.readAsString();
+        final Map<String, dynamic> data = jsonDecode(content);
+
+        final List rawCat = data['catalogue'] ?? [];
+        final List rawWanted = data['wanted'] ?? [];
+
+        final companions = rawCat.map((item) => CatalogueEntriesCompanion.insert(
+          id: drift.Value(item['id'] ?? const Uuid().v4()),
+          tmdbId: drift.Value(item['tmdb_id']),
+          canonicalTitle: item['canonical_title'] ?? 'Unknown Film',
+          releaseYear: drift.Value(item['release_year']),
+          format: item['format'] ?? 'bluray',
+          sourceConfidence: item['source_confidence'] ?? 'high',
+        )).toList();
+
+        final wantedCompanions = rawWanted.map((item) => WantedEntriesCompanion.insert(
+          tmdbId: item['tmdb_id'] ?? 0,
+          canonicalTitle: item['canonical_title'] ?? 'Unknown Film',
+          releaseYear: item['release_year'] ?? 0,
+        )).toList();
+
+        // Perform replacement in transaction
+        await db.replaceCatalogue(companions);
+
+        await db.delete(db.wantedEntries).go();
+        await db.batch((batch) {
+          batch.insertAll(db.wantedEntries, wantedCompanions);
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Catalogue and Wishlist imported successfully.')),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Import failed: $e')),
+      );
+    }
+  }
+
+  Future<void> _seedFromPhoto() async {
+    final geminiKey = _geminiKeyController.text.trim();
+    final tmdbKey = _tmdbKeyController.text.trim();
+
+    if (geminiKey.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a Gemini key first.')),
+      );
+      return;
+    }
+
+    try {
+      final image = await imagePicker.pickImage(
+        source: ImageSource.camera,
+        maxWidth: 2048,
+        maxHeight: 2048,
+        imageQuality: 85,
+      );
+
+      if (image == null) return;
+
+      setState(() {
+        _isSeeding = true;
+        _seedStatus = 'Calling Gemini to extract spines...';
+      });
+
+      final bytes = await image.readAsBytes();
+      final geminiClient = GeminiClient(geminiKey);
+      final rawSpines = await geminiClient.extractSpines(bytes);
+
+      if (rawSpines.isEmpty) {
+        throw Exception('No cases detected in photo. Please ensure clear lighting.');
+      }
+
+      setState(() {
+        _seedStatus = 'Resolving ${rawSpines.length} spines concurrently...';
+      });
+
+      final tmdbClient = tmdbKey.isNotEmpty ? TmdbClient(tmdbKey) : null;
+      final List<CatalogueEntriesCompanion> entries = [];
+
+      await Future.wait(
+        rawSpines.map((spine) async {
+          if (spine.confidence == 'low' || tmdbClient == null) {
+            entries.add(CatalogueEntriesCompanion.insert(
+              canonicalTitle: spine.rawTitle,
+              releaseYear: drift.Value(spine.year),
+              format: spine.formatGuess ?? 'bluray',
+              sourceConfidence: spine.confidence,
+            ));
+            return;
+          }
+
+          try {
+            final hit = await tmdbClient.searchMovie(spine.rawTitle, spine.year);
+            entries.add(CatalogueEntriesCompanion.insert(
+              tmdbId: drift.Value(hit?.tmdbId),
+              canonicalTitle: hit?.canonicalTitle ?? spine.rawTitle,
+              releaseYear: drift.Value(hit?.releaseYear ?? spine.year),
+              format: spine.formatGuess ?? 'bluray',
+              sourceConfidence: spine.confidence,
+            ));
+          } catch (_) {
+            entries.add(CatalogueEntriesCompanion.insert(
+              canonicalTitle: spine.rawTitle,
+              releaseYear: drift.Value(spine.year),
+              format: spine.formatGuess ?? 'bluray',
+              sourceConfidence: spine.confidence,
+            ));
+          }
+        }),
+      );
+
+      setState(() {
+        _seedStatus = 'Wiping database and inserting ${entries.length} items...';
+      });
+
+      await db.replaceCatalogue(entries);
+
+      setState(() {
+        _isSeeding = false;
+        _seedStatus = null;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Inventory seeded successfully with ${entries.length} films!')),
+      );
+    } catch (e) {
+      setState(() {
+        _isSeeding = false;
+        _seedStatus = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Seeding failed: $e')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'SYSTEM SETTINGS',
+                  style: theme.textTheme.headlineMedium,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                TextField(
+                  controller: _geminiKeyController,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'GEMINI API KEY',
+                    prefixIcon: Icon(Icons.key, color: IndustrialSepiaTheme.primaryDark),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _tmdbKeyController,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'TMDB API KEY (OPTIONAL)',
+                    prefixIcon: Icon(Icons.api, color: IndustrialSepiaTheme.primaryDark),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SepiaButton(
+                  text: 'Save Credentials',
+                  onClick: _saveKeys,
+                ),
+                const SizedBox(height: 32),
+                const Divider(color: IndustrialSepiaTheme.dividerBrown, height: 1),
+                const SizedBox(height: 24),
+                Text(
+                  'SEED COLLECTION',
+                  style: theme.textTheme.titleLarge,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Perform a full seed of your home library. Wipes existing inventory and populates it via spine analysis.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee, fontSize: 13),
+                ),
+                const SizedBox(height: 16),
+                if (_isSeeding) ...[
+                  const LinearProgressIndicator(color: IndustrialSepiaTheme.primaryDark),
+                  const SizedBox(height: 8),
+                  Text(_seedStatus ?? 'Seeding...', textAlign: TextAlign.center, style: const TextStyle(fontStyle: FontStyle.italic)),
+                ] else
+                  SepiaButton(
+                    text: 'Seed Library via Photo',
+                    onClick: _seedFromPhoto,
+                  ),
+                const SizedBox(height: 32),
+                const Divider(color: IndustrialSepiaTheme.dividerBrown, height: 1),
+                const SizedBox(height: 24),
+                Text(
+                  'BACKUP & RESTORE',
+                  style: theme.textTheme.titleLarge,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SepiaButton(
+                        text: 'Export JSON',
+                        onClick: _exportBackup,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: SepiaButton(
+                        text: 'Import JSON',
+                        isSecondary: true,
+                        onClick: _importBackup,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
