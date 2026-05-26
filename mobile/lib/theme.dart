@@ -3,8 +3,8 @@ import 'package:google_fonts/google_fonts.dart';
 
 class IndustrialSepiaTheme {
   // Brand Color Palettes
-  static const Color surfaceBase = Color(0xFFFDF9F1);       // Aged Paper
-  static const Color surfaceContainer = Color(0xFFF1EDE5);  // Pale Sand
+  static const Color surfaceBase = Color(0xFFF4ECD8);       // Richer Aged Book Page Cream
+  static const Color surfaceContainer = Color(0xFFEADFCA);  // Richer Warm Sand
   static const Color onSurface = Color(0xFF1C1C17);         // High-contrast Charcoal
   static const Color primaryDark = Color(0xFF271310);       // Dark Chocolate
   static const Color secondaryCoffee = Color(0xFF75584D);   // Roasted Coffee
