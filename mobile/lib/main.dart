@@ -52,13 +52,6 @@ class MainNavigationScreen extends StatefulWidget {
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _currentIndex = 0;
 
-  final List<Widget> _screens = [
-    const ShopCheckTab(),
-    const CatalogueTab(),
-    const WantedListTab(),
-    const SettingsTab(),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -85,7 +78,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       ),
       body: IndexedStack(
         index: _currentIndex,
-        children: _screens,
+        children: [
+          ShopCheckTab(isActive: _currentIndex == 0),
+          const CatalogueTab(),
+          const WantedListTab(),
+          const SettingsTab(),
+        ],
       ),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
@@ -139,7 +137,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 // TAB 1: SHOP CHECK
 // ----------------------------------------------------
 class ShopCheckTab extends StatefulWidget {
-  const ShopCheckTab({super.key});
+  final bool isActive;
+  const ShopCheckTab({super.key, required this.isActive});
 
   @override
   State<ShopCheckTab> createState() => _ShopCheckTabState();
@@ -149,6 +148,35 @@ class _ShopCheckTabState extends State<ShopCheckTab> {
   bool _isLoading = false;
   String? _statusMessage;
   ShopCheckResult? _result;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkApiKey();
+  }
+
+  @override
+  void didUpdateWidget(covariant ShopCheckTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !oldWidget.isActive) {
+      _checkApiKey();
+    }
+  }
+
+  Future<void> _checkApiKey() async {
+    final geminiKey = await secureStorage.read(key: 'gemini_api_key') ?? '';
+    if (mounted) {
+      setState(() {
+        if (geminiKey.isEmpty) {
+          _statusMessage = 'Gemini API key is missing. Please configure it in Settings.';
+        } else {
+          if (_statusMessage != null && _statusMessage!.contains('API key is missing')) {
+            _statusMessage = null;
+          }
+        }
+      });
+    }
+  }
 
   Future<void> _processImage(XFile file) async {
     setState(() {
