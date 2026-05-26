@@ -1244,7 +1244,7 @@ class _SettingsTabState extends State<SettingsTab> {
                 const SizedBox(height: 24),
                 TextField(
                   controller: _geminiKeyController,
-                  obscureText: true,
+                  obscureText: false,
                   decoration: const InputDecoration(
                     labelText: 'GEMINI API KEY',
                     prefixIcon: Icon(Icons.key, color: IndustrialSepiaTheme.primaryDark),
@@ -1253,7 +1253,7 @@ class _SettingsTabState extends State<SettingsTab> {
                 const SizedBox(height: 16),
                 TextField(
                   controller: _tmdbKeyController,
-                  obscureText: true,
+                  obscureText: false,
                   decoration: const InputDecoration(
                     labelText: 'TMDB API KEY (OPTIONAL)',
                     prefixIcon: Icon(Icons.api, color: IndustrialSepiaTheme.primaryDark),
