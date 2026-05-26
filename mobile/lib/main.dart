@@ -381,10 +381,42 @@ class _ShopCheckTabState extends State<ShopCheckTab> {
                           unselectedLabelColor: IndustrialSepiaTheme.secondaryCoffee,
                           labelStyle: theme.textTheme.labelSmall?.copyWith(fontWeight: FontWeight.bold),
                           tabs: [
-                            Tab(text: 'WANTED (${_result!.notOwned.where((e) => e.wanted).length})'),
-                            Tab(text: 'NEW (${_result!.notOwned.where((e) => !e.wanted).length})'),
-                            Tab(text: 'OWNED (${_result!.ownedBluray.length + _result!.ownedDvd.length})'),
-                            Tab(text: 'LOW (${_result!.unrecognised.length})'),
+                            Tab(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Text('WANTED'),
+                                  Text('(${_result!.notOwned.where((e) => e.wanted).length})'),
+                                ],
+                              ),
+                            ),
+                            Tab(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Text('NEW'),
+                                  Text('(${_result!.notOwned.where((e) => !e.wanted).length})'),
+                                ],
+                              ),
+                            ),
+                            Tab(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Text('OWNED'),
+                                  Text('(${_result!.ownedBluray.length + _result!.ownedDvd.length})'),
+                                ],
+                              ),
+                            ),
+                            Tab(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Text('LOW'),
+                                  Text('(${_result!.unrecognised.length})'),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 16),
