@@ -68,6 +68,29 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
+  // Append new catalog items with title/format deduplication
+  Future<int> appendCatalogue(List<CatalogueEntriesCompanion> newEntries) async {
+    return await transaction(() async {
+      final existing = await select(catalogueEntries).get();
+      final existingKeys = existing.map((r) => '${r.canonicalTitle.trim().toLowerCase()}_${r.format}').toSet();
+
+      int insertedCount = 0;
+      await batch((batch) {
+        for (var entry in newEntries) {
+          final title = entry.canonicalTitle.value;
+          final format = entry.format.value;
+          final key = '${title.trim().toLowerCase()}_$format';
+          
+          if (!existingKeys.contains(key)) {
+            batch.insert(catalogueEntries, entry);
+            insertedCount++;
+          }
+        }
+      });
+      return insertedCount;
+    });
+  }
+
   // Get all items converted to our domain structures
   Future<List<CatalogueEntriesCompanion>> getAllCatalogueCompanions() async {
     final rows = await select(catalogueEntries).get();
