@@ -1098,7 +1098,7 @@ class _SettingsTabState extends State<SettingsTab> {
     }
   }
 
-  Future<void> _seedFromPhoto() async {
+  Future<void> _seedFromPhoto(ImageSource source) async {
     final geminiKey = _geminiKeyController.text.trim();
     final tmdbKey = _tmdbKeyController.text.trim();
 
@@ -1111,7 +1111,7 @@ class _SettingsTabState extends State<SettingsTab> {
 
     try {
       final image = await imagePicker.pickImage(
-        source: ImageSource.camera,
+        source: source,
         maxWidth: 2048,
         maxHeight: 2048,
         imageQuality: 85,
@@ -1256,9 +1256,23 @@ class _SettingsTabState extends State<SettingsTab> {
                   const SizedBox(height: 8),
                   Text(_seedStatus ?? 'Seeding...', textAlign: TextAlign.center, style: const TextStyle(fontStyle: FontStyle.italic)),
                 ] else
-                  SepiaButton(
-                    text: 'Seed Library via Photo',
-                    onClick: _seedFromPhoto,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SepiaButton(
+                          text: 'Seed via Camera',
+                          onClick: () => _seedFromPhoto(ImageSource.camera),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: SepiaButton(
+                          text: 'Seed via Gallery',
+                          isSecondary: true,
+                          onClick: () => _seedFromPhoto(ImageSource.gallery),
+                        ),
+                      ),
+                    ],
                   ),
                 const SizedBox(height: 32),
                 const Divider(color: IndustrialSepiaTheme.dividerBrown, height: 1),
