@@ -654,9 +654,44 @@ class _CatalogueTabState extends State<CatalogueTab> {
                           child: ListTile(
                             title: Text(entry.canonicalTitle, style: const TextStyle(fontWeight: FontWeight.bold)),
                             subtitle: Text('${entry.format.toUpperCase()} • ${entry.releaseYear ?? "Unknown Year"}'),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.delete_outline, color: IndustrialSepiaTheme.errorRed),
-                              onPressed: () => _deleteEntry(entry),
+                            trailing: PopupMenuButton<String>(
+                              icon: const Icon(Icons.more_vert, color: IndustrialSepiaTheme.primaryDark),
+                              color: IndustrialSepiaTheme.surfaceBase,
+                              shape: const Border(
+                                top: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
+                                left: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
+                                right: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
+                                bottom: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
+                              ),
+                              onSelected: (action) {
+                                if (action == 'edit') {
+                                  _editEntry(entry);
+                                } else if (action == 'delete') {
+                                  _deleteEntry(entry);
+                                }
+                              },
+                              itemBuilder: (context) => [
+                                const PopupMenuItem<String>(
+                                  value: 'edit',
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.edit_outlined, size: 18, color: IndustrialSepiaTheme.primaryDark),
+                                      SizedBox(width: 8),
+                                      Text('EDIT ITEM', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                    ],
+                                  ),
+                                ),
+                                const PopupMenuItem<String>(
+                                  value: 'delete',
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.delete_outline, size: 18, color: IndustrialSepiaTheme.errorRed),
+                                      SizedBox(width: 8),
+                                      Text('DELETE ITEM', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: IndustrialSepiaTheme.errorRed)),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         );
@@ -703,79 +738,49 @@ class _CatalogueTabState extends State<CatalogueTab> {
     }
   }
 
-  void _showAddDialog(BuildContext context) {
-    final titleController = TextEditingController();
-    final yearController = TextEditingController();
-    String format = 'bluray';
-
-    showDialog(
+  Future<void> _editEntry(CatalogueEntry entry) async {
+    final result = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setStateDialog) => AlertDialog(
-          backgroundColor: IndustrialSepiaTheme.surfaceBase,
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-          title: const Text('MANUAL ADD TO CATALOGUE', style: TextStyle(fontWeight: FontWeight.bold)),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: titleController,
-                  decoration: const InputDecoration(labelText: 'FILM TITLE'),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: yearController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'RELEASE YEAR (OPTIONAL)'),
-                ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  value: format,
-                  decoration: const InputDecoration(labelText: 'FORMAT'),
-                  dropdownColor: IndustrialSepiaTheme.surfaceBase,
-                  items: const [
-                    DropdownMenuItem(value: 'bluray', child: Text('BLU-RAY')),
-                    DropdownMenuItem(value: 'dvd', child: Text('DVD')),
-                  ],
-                  onChanged: (val) {
-                    if (val != null) {
-                      setStateDialog(() {
-                        format = val;
-                      });
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              child: const Text('CANCEL', style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee)),
-              onPressed: () => Navigator.of(ctx).pop(),
-            ),
-            TextButton(
-              child: const Text('SAVE', style: TextStyle(color: IndustrialSepiaTheme.primaryDark, fontWeight: FontWeight.bold)),
-              onPressed: () async {
-                final title = titleController.text.trim();
-                final year = int.tryParse(yearController.text);
-                if (title.isNotEmpty) {
-                  await db.into(db.catalogueEntries).insert(
-                    CatalogueEntriesCompanion.insert(
-                      canonicalTitle: title,
-                      releaseYear: drift.Value(year),
-                      format: format,
-                      sourceConfidence: 'high',
-                    ),
-                  );
-                  Navigator.of(ctx).pop();
-                }
-              },
-            ),
-          ],
-        ),
+      builder: (context) => FilmFormDialog(
+        title: 'EDIT COLLECTION ITEM',
+        initialTitle: entry.canonicalTitle,
+        initialYear: entry.releaseYear,
+        initialFormat: entry.format,
       ),
     );
+
+    if (result != null) {
+      await (db.update(db.catalogueEntries)
+        ..where((tbl) => tbl.id.equals(entry.id)))
+        .write(CatalogueEntriesCompanion(
+          canonicalTitle: drift.Value(result['title']),
+          releaseYear: drift.Value(result['year']),
+          format: drift.Value(result['format']),
+          tmdbId: const drift.Value(null),
+          sourceConfidence: const drift.Value('high'),
+        ));
+    }
+  }
+
+  void _showAddDialog(BuildContext context) async {
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (context) => const FilmFormDialog(
+        title: 'MANUAL ADD TO CATALOGUE',
+        initialFormat: 'bluray',
+      ),
+    );
+
+    if (result != null) {
+      await db.into(db.catalogueEntries).insert(
+        CatalogueEntriesCompanion.insert(
+          canonicalTitle: result['title'],
+          releaseYear: drift.Value(result['year']),
+          format: result['format'],
+          sourceConfidence: 'high',
+        ),
+      );
+    }
   }
 }
 
@@ -1158,6 +1163,8 @@ class _SettingsTabState extends State<SettingsTab> {
     }
   }
 
+  List<CatalogueEntriesCompanion>? _seedingPreviewList;
+
   Future<void> _seedFromPhoto(ImageSource source) async {
     final geminiKey = _geminiKeyController.text.trim();
     final tmdbKey = _tmdbKeyController.text.trim();
@@ -1232,33 +1239,310 @@ class _SettingsTabState extends State<SettingsTab> {
       );
 
       setState(() {
-        _seedStatus = 'Wiping database and inserting ${entries.length} items...';
-      });
-
-      await db.replaceCatalogue(entries);
-
-      setState(() {
+        _seedingPreviewList = entries;
         _isSeeding = false;
         _seedStatus = null;
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Inventory seeded successfully with ${entries.length} films!')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Successfully processed ${entries.length} films. Please review the list.')),
+        );
+      }
     } catch (e) {
       setState(() {
         _isSeeding = false;
         _seedStatus = null;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Seeding failed: $e')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Seeding failed: $e')),
+        );
+      }
     }
+  }
+
+  void _editPreviewItem(int index) async {
+    final item = _seedingPreviewList![index];
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (context) => FilmFormDialog(
+        title: 'EDIT SEED ITEM',
+        initialTitle: item.canonicalTitle.value,
+        initialYear: item.releaseYear.value,
+        initialFormat: item.format.value,
+      ),
+    );
+
+    if (result != null) {
+      setState(() {
+        _seedingPreviewList![index] = CatalogueEntriesCompanion.insert(
+          id: item.id,
+          tmdbId: const drift.Value(null),
+          canonicalTitle: result['title'],
+          releaseYear: drift.Value(result['year']),
+          format: result['format'],
+          sourceConfidence: 'high',
+        );
+      });
+    }
+  }
+
+  void _addManualPreviewItem() async {
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (context) => const FilmFormDialog(
+        title: 'ADD NEW SEED ITEM',
+        initialFormat: 'bluray',
+        confirmButtonText: 'ADD',
+      ),
+    );
+
+    if (result != null) {
+      setState(() {
+        _seedingPreviewList!.add(CatalogueEntriesCompanion.insert(
+          canonicalTitle: result['title'],
+          releaseYear: drift.Value(result['year']),
+          format: result['format'],
+          sourceConfidence: 'high',
+        ));
+      });
+    }
+  }
+
+  void _replacePreviewItem(int index) async {
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (context) => const FilmFormDialog(
+        title: 'REPLACE SEED ITEM',
+        initialFormat: 'bluray',
+        confirmButtonText: 'REPLACE',
+      ),
+    );
+
+    if (result != null) {
+      setState(() {
+        _seedingPreviewList![index] = CatalogueEntriesCompanion.insert(
+          canonicalTitle: result['title'],
+          releaseYear: drift.Value(result['year']),
+          format: result['format'],
+          sourceConfidence: 'high',
+        );
+      });
+    }
+  }
+
+  Future<void> _saveSeededLibrary() async {
+    if (_seedingPreviewList == null || _seedingPreviewList!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Preview list is empty. Cannot save.')),
+      );
+      return;
+    }
+
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: IndustrialSepiaTheme.surfaceBase,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+        title: const Text('CONFIRM SEEDING', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: const Text(
+          'How would you like to apply these titles to your library catalogue?\n\n'
+          'APPEND: Add to existing collection, skipping duplicate titles.\n'
+          'OVERWRITE: Wipe all current library titles and start fresh.',
+        ),
+        actions: [
+          TextButton(
+            child: const Text('CANCEL', style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee)),
+            onPressed: () => Navigator.of(ctx).pop(null),
+          ),
+          TextButton(
+            child: const Text('APPEND', style: TextStyle(color: IndustrialSepiaTheme.primaryDark, fontWeight: FontWeight.bold)),
+            onPressed: () => Navigator.of(ctx).pop('append'),
+          ),
+          TextButton(
+            child: const Text('OVERWRITE', style: TextStyle(color: IndustrialSepiaTheme.errorRed, fontWeight: FontWeight.bold)),
+            onPressed: () => Navigator.of(ctx).pop('overwrite'),
+          ),
+        ],
+      ),
+    );
+
+    if (choice == null) return;
+
+    setState(() {
+      _isSeeding = true;
+      _seedStatus = 'Writing to database...';
+    });
+
+    try {
+      int savedCount = 0;
+      if (choice == 'overwrite') {
+        await db.replaceCatalogue(_seedingPreviewList!);
+        savedCount = _seedingPreviewList!.length;
+      } else {
+        savedCount = await db.appendCatalogue(_seedingPreviewList!);
+      }
+
+      setState(() {
+        _seedingPreviewList = null;
+        _isSeeding = false;
+        _seedStatus = null;
+      });
+
+      if (mounted) {
+        final message = choice == 'overwrite'
+            ? 'Inventory seeded successfully (overwrote with $savedCount films).'
+            : 'Inventory seeded successfully (merged $savedCount new films).';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } catch (e) {
+      setState(() {
+        _isSeeding = false;
+        _seedStatus = null;
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Saving library failed: $e')),
+        );
+      }
+    }
+  }
+
+  Widget _buildSeedingPreviewUI(ThemeData theme) {
+    return Scaffold(
+      backgroundColor: IndustrialSepiaTheme.surfaceBase,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'CONFIRM SEED LIBRARY',
+                style: theme.textTheme.headlineMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Review and edit the processed shelf titles before overwriting your library database.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee),
+              ),
+              const SizedBox(height: 16),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: _seedingPreviewList!.length,
+                  itemBuilder: (context, index) {
+                    final entry = _seedingPreviewList![index];
+                    return Container(
+                      decoration: const BoxDecoration(
+                        border: Border(bottom: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0)),
+                      ),
+                      child: ListTile(
+                        title: Text(entry.canonicalTitle.value, style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text('${entry.format.value.toUpperCase()} • ${entry.releaseYear.value ?? "Unknown Year"}'),
+                        trailing: PopupMenuButton<String>(
+                          icon: const Icon(Icons.more_vert, color: IndustrialSepiaTheme.primaryDark),
+                          color: IndustrialSepiaTheme.surfaceBase,
+                          shape: const Border(
+                            top: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
+                            left: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
+                            right: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
+                            bottom: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
+                          ),
+                          onSelected: (action) {
+                            if (action == 'edit') {
+                              _editPreviewItem(index);
+                            } else if (action == 'replace') {
+                              _replacePreviewItem(index);
+                            } else if (action == 'delete') {
+                              setState(() {
+                                _seedingPreviewList!.removeAt(index);
+                              });
+                            }
+                          },
+                          itemBuilder: (context) => [
+                            const PopupMenuItem<String>(
+                              value: 'edit',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.edit_outlined, size: 18, color: IndustrialSepiaTheme.primaryDark),
+                                  SizedBox(width: 8),
+                                  Text('EDIT ITEM', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                ],
+                              ),
+                            ),
+                            const PopupMenuItem<String>(
+                              value: 'replace',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.find_replace, size: 18, color: IndustrialSepiaTheme.primaryDark),
+                                  SizedBox(width: 8),
+                                  Text('REPLACE MANUALLY', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                ],
+                              ),
+                            ),
+                            const PopupMenuItem<String>(
+                              value: 'delete',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.delete_outline, size: 18, color: IndustrialSepiaTheme.errorRed),
+                                  SizedBox(width: 8),
+                                  Text('DELETE ITEM', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: IndustrialSepiaTheme.errorRed)),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: SepiaButton(
+                      text: 'Add Title',
+                      isSecondary: true,
+                      onClick: _addManualPreviewItem,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: SepiaButton(
+                      text: 'Cancel',
+                      isSecondary: true,
+                      onClick: () {
+                        setState(() {
+                          _seedingPreviewList = null;
+                        });
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              SepiaButton(
+                text: 'CONFIRM & SAVE LIBRARY',
+                onClick: _saveSeededLibrary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+
+    if (_seedingPreviewList != null) {
+      return _buildSeedingPreviewUI(theme);
+    }
 
     return Scaffold(
       body: SafeArea(
@@ -1366,6 +1650,110 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class FilmFormDialog extends StatefulWidget {
+  final String title;
+  final String? initialTitle;
+  final int? initialYear;
+  final String initialFormat;
+  final String confirmButtonText;
+
+  const FilmFormDialog({
+    super.key,
+    required this.title,
+    this.initialTitle,
+    this.initialYear,
+    required this.initialFormat,
+    this.confirmButtonText = 'SAVE',
+  });
+
+  @override
+  State<FilmFormDialog> createState() => _FilmFormDialogState();
+}
+
+class _FilmFormDialogState extends State<FilmFormDialog> {
+  late final TextEditingController _titleController;
+  late final TextEditingController _yearController;
+  late String _format;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController = TextEditingController(text: widget.initialTitle);
+    _yearController = TextEditingController(text: widget.initialYear?.toString() ?? '');
+    _format = widget.initialFormat;
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _yearController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: IndustrialSepiaTheme.surfaceBase,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      title: Text(widget.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _titleController,
+              decoration: const InputDecoration(labelText: 'FILM TITLE'),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _yearController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'RELEASE YEAR'),
+            ),
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              initialValue: _format,
+              decoration: const InputDecoration(labelText: 'FORMAT'),
+              dropdownColor: IndustrialSepiaTheme.surfaceBase,
+              items: const [
+                DropdownMenuItem(value: 'bluray', child: Text('BLU-RAY')),
+                DropdownMenuItem(value: 'dvd', child: Text('DVD')),
+              ],
+              onChanged: (val) {
+                if (val != null) {
+                  setState(() {
+                    _format = val;
+                  });
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          child: const Text('CANCEL', style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee)),
+          onPressed: () => Navigator.of(context).pop(null),
+        ),
+        TextButton(
+          child: Text(widget.confirmButtonText, style: const TextStyle(color: IndustrialSepiaTheme.primaryDark, fontWeight: FontWeight.bold)),
+          onPressed: () {
+            final title = _titleController.text.trim();
+            final year = int.tryParse(_yearController.text);
+            if (title.isNotEmpty) {
+              Navigator.of(context).pop({
+                'title': title,
+                'year': year,
+                'format': _format,
+              });
+            }
+          },
+        ),
+      ],
     );
   }
 }
