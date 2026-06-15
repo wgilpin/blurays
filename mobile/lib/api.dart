@@ -4,11 +4,18 @@ import 'package:dio/dio.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'matching.dart';
 
+/// Represents a film resolved to its canonical details in the TMDB database.
 class CanonicalFilm {
+  /// The unique identifier of the movie in TMDB.
   final int tmdbId;
+
+  /// The official canonical title of the movie.
   final String canonicalTitle;
+
+  /// The release year of the movie.
   final int releaseYear;
 
+  /// Creates a new [CanonicalFilm] instance.
   CanonicalFilm({
     required this.tmdbId,
     required this.canonicalTitle,
@@ -16,10 +23,14 @@ class CanonicalFilm {
   });
 }
 
+/// A client wrapper for the Gemini API to extract spine labels from images.
 class GeminiClient {
+  /// The API key used to authenticate request payloads.
   final String apiKey;
+  
   late final GenerativeModel _model;
 
+  /// Creates a [GeminiClient] with the given [apiKey] and sets up the model configuration.
   GeminiClient(this.apiKey) {
     _model = GenerativeModel(
       model: 'gemini-2.5-flash',
@@ -85,6 +96,9 @@ Critical rules:
 Return a JSON array. Empty array if no cases are visible.
 """;
 
+  /// Recognizes film spines inside the given raw image bytes using the Gemini API.
+  ///
+  /// Throws an [Exception] if the response payload cannot be successfully parsed.
   Future<List<RecognisedSpine>> extractSpines(Uint8List imageBytes) async {
     final imagePart = DataPart('image/jpeg', imageBytes);
     final promptPart = TextPart(_spineRecognitionPrompt);
@@ -107,10 +121,14 @@ Return a JSON array. Empty array if no cases are visible.
   }
 }
 
+/// A client wrapper for the TMDB API to search and resolve film titles.
 class TmdbClient {
+  /// The API key used to authorize requests.
   final String apiKey;
+  
   late final Dio _dio;
 
+  /// Creates a [TmdbClient] with the given [apiKey] and sets up the network client options.
   TmdbClient(this.apiKey) {
     _dio = Dio(BaseOptions(
       baseUrl: 'https://api.themoviedb.org/3/',
@@ -129,6 +147,10 @@ class TmdbClient {
     return int.tryParse(dateStr.substring(0, 4));
   }
 
+  /// Searches TMDB for a movie that matches the given query and optional release year.
+  ///
+  /// Evaluates candidates using the [MatchingEngine] acceptance logic and returns the
+  /// resolved [CanonicalFilm], or `null` if no match is found or if a network error occurs.
   Future<CanonicalFilm?> searchMovie(String query, int? year) async {
     final Map<String, dynamic> params = {
       'query': query,

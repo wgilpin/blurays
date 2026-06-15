@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+/// The design system tokens, colors, and typography for the Sepia theme.
 class IndustrialSepiaTheme {
   // Brand Color Palettes
   static const Color surfaceBase = Color(0xFFF4ECD8);       // Richer Aged Book Page Cream
@@ -12,6 +13,7 @@ class IndustrialSepiaTheme {
   static const Color accentOrange = Color(0xFFFED7CA);      // Secondary active/wanted highlight
   static const Color errorRed = Color(0xFFBA1A1A);
 
+  /// Generates the standard [ThemeData] using the industrial sepia color palette.
   static ThemeData get themeData {
     return ThemeData(
       useMaterial3: true,
@@ -92,13 +94,21 @@ class IndustrialSepiaTheme {
   }
 }
 
-// Custom Flat Brutalist Button
+/// A custom flat brutalist button following the industrial sepia aesthetics.
 class SepiaButton extends StatelessWidget {
+  /// The text displayed on the button.
   final String text;
+
+  /// The callback executed when the button is tapped.
   final VoidCallback? onClick;
+
+  /// Whether this is a secondary outlined button style.
   final bool isSecondary;
+
+  /// Whether to display a loading progress indicator instead of the text.
   final bool isLoading;
 
+  /// Creates a [SepiaButton] instance.
   const SepiaButton({
     super.key,
     required this.text,
@@ -157,12 +167,18 @@ class SepiaButton extends StatelessWidget {
   }
 }
 
-// Custom Flat Info Box/Banner (e.g. status highlight)
+/// A custom flat info banner with an optional icon.
 class BrutalistBanner extends StatelessWidget {
+  /// The description text printed in the banner.
   final String text;
+
+  /// The optional leading icon.
   final IconData? icon;
+
+  /// The background fill color of the banner box.
   final Color backgroundColor;
 
+  /// Creates a [BrutalistBanner] instance.
   const BrutalistBanner({
     super.key,
     required this.text,

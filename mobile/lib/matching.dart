@@ -1,18 +1,17 @@
 import 'dart:math';
 
+/// A pure utility class providing normalization and Levenshtein distance matching algorithms.
 class MatchingEngine {
   static final RegExp _punctuationRegex = RegExp(r'[^\w\s]+');
   static final RegExp _whitespaceRegex = RegExp(r'\s+');
 
-  /// Normalises a string for matching (case + punctuation stripped).
-  /// Replicates python normalise_title:
-  /// re.sub(r"\s+", " ", re.sub(r"[^\w\s]+", " ", title.casefold())).strip()
+  /// Normalizes a title by stripping punctuation and extra whitespaces, and downcasing.
   static String normaliseTitle(String title) {
     String noPunct = title.toLowerCase().replaceAll(_punctuationRegex, ' ');
     return noPunct.replaceAll(_whitespaceRegex, ' ').trim();
   }
 
-  /// Calculates Levenshtein distance between two strings.
+  /// Calculates the Levenshtein edit distance between [a] and [b].
   static int levenshtein(String a, String b) {
     if (a == b) return 0;
     if (a.isEmpty) return b.length;
@@ -36,7 +35,7 @@ class MatchingEngine {
     return prev[b.length];
   }
 
-  /// Evaluates fuzzy matching parameters (Accepts Levenshtein distance <= 2).
+  /// Evaluates whether a candidate film matches a given query, matching years or fuzzy titles.
   static bool accepts(
     String query,
     String candidateTitle,
@@ -53,12 +52,21 @@ class MatchingEngine {
   }
 }
 
+/// Represents a single film case spine extracted from an image.
 class RecognisedSpine {
+  /// The raw text printed on the spine.
   final String rawTitle;
-  final int? year;
-  final String? formatGuess; // "bluray", "dvd", or null
-  final String confidence; // "high", "medium", "low"
 
+  /// The year of release, if read from the spine.
+  final int? year;
+
+  /// The format guess ("bluray", "dvd", or null).
+  final String? formatGuess;
+
+  /// The confidence rating score ("high", "medium", or "low").
+  final String confidence;
+
+  /// Creates a [RecognisedSpine] instance.
   RecognisedSpine({
     required this.rawTitle,
     this.year,
@@ -66,6 +74,7 @@ class RecognisedSpine {
     required this.confidence,
   });
 
+  /// Factory constructor to parse a [RecognisedSpine] from a JSON map.
   factory RecognisedSpine.fromJson(Map<String, dynamic> json) {
     String? fmt = json['format'];
     String? resolvedFormat;
@@ -81,12 +90,21 @@ class RecognisedSpine {
   }
 }
 
+/// Represents a recognized spine that has been resolved to a TMDB entry.
 class CanonicalSpine {
+  /// The underlying recognized spine.
   final RecognisedSpine spine;
+
+  /// The resolved TMDB unique identifier.
   final int? tmdbId;
+
+  /// The canonical title of the movie.
   final String? canonicalTitle;
+
+  /// The canonical release year.
   final int? releaseYear;
 
+  /// Creates a [CanonicalSpine] instance.
   CanonicalSpine({
     required this.spine,
     this.tmdbId,
@@ -95,15 +113,30 @@ class CanonicalSpine {
   });
 }
 
+/// Represents a classified matching result row inside a bucket category.
 class BucketEntry {
+  /// The resolved TMDB movie ID.
   final int? tmdbId;
+
+  /// The canonical title of the movie.
   final String canonicalTitle;
+
+  /// The canonical release year.
   final int? releaseYear;
+
+  /// The raw title parsed from the case spine.
   final String rawTitle;
+
+  /// The confidence score rating.
   final String confidence;
+
+  /// The guessed format.
   final String? formatGuess;
+
+  /// Whether the entry matches a wanted wishlist item.
   final bool wanted;
 
+  /// Creates a [BucketEntry] instance.
   BucketEntry({
     required this.tmdbId,
     required this.canonicalTitle,
@@ -115,12 +148,21 @@ class BucketEntry {
   });
 }
 
+/// Contains the segmented collections of matching output groups.
 class ShopCheckResult {
+  /// List of matches owned on Blu-ray.
   final List<BucketEntry> ownedBluray;
+
+  /// List of matches owned on DVD.
   final List<BucketEntry> ownedDvd;
+
+  /// List of matches that are not owned.
   final List<BucketEntry> notOwned;
+
+  /// List of spine entries that could not be recognized.
   final List<RecognisedSpine> unrecognised;
 
+  /// Creates a [ShopCheckResult] instance.
   ShopCheckResult({
     required this.ownedBluray,
     required this.ownedDvd,
@@ -129,15 +171,27 @@ class ShopCheckResult {
   });
 }
 
-// Intermediary structures for catalog representation
+/// Intermediary structure representing a catalogue inventory item.
 class CatalogueItem {
+  /// The unique database identifier.
   final String id;
+
+  /// The TMDB unique identifier.
   final int? tmdbId;
+
+  /// The canonical title of the film.
   final String canonicalTitle;
+
+  /// The release year of the film.
   final int? releaseYear;
-  final String format; // "bluray", "dvd"
+
+  /// The format ("bluray" or "dvd").
+  final String format;
+
+  /// The read confidence rating score.
   final String sourceConfidence;
 
+  /// Creates a [CatalogueItem] instance.
   CatalogueItem({
     required this.id,
     this.tmdbId,
@@ -148,13 +202,24 @@ class CatalogueItem {
   });
 }
 
+/// Intermediary structure representing a wishlist entry item.
 class WantedItem {
+  /// The unique database identifier.
   final String id;
-  final int tmdbId;
-  final String canonicalTitle;
-  final int releaseYear;
-  final String? format; // "dvd", "bluray", or null
 
+  /// The TMDB unique identifier.
+  final int tmdbId;
+
+  /// The canonical title of the movie.
+  final String canonicalTitle;
+
+  /// The release year of the movie.
+  final int releaseYear;
+
+  /// The format constraint restriction if selected ("dvd", "bluray", or null).
+  final String? format;
+
+  /// Creates a [WantedItem] instance.
   WantedItem({
     required this.id,
     required this.tmdbId,
@@ -164,8 +229,12 @@ class WantedItem {
   });
 }
 
+/// The core processor evaluating matching lists against local inventory and wishlist records.
 class MatchingProcessor {
+  /// The catalog list of owned films.
   final List<CatalogueItem> catalogue;
+
+  /// The wishlist of wanted films.
   final List<WantedItem> wantedList;
 
   late final Map<String, CatalogueItem> _catByTmdb;
@@ -173,6 +242,7 @@ class MatchingProcessor {
   late final Map<int, WantedItem> _wantedByTmdb;
   late final Map<String, WantedItem> _wantedByTitle;
 
+  /// Initializes maps for TMDB IDs and titles for fast catalog search resolution.
   MatchingProcessor(this.catalogue, this.wantedList) {
     _catByTmdb = {
       for (var entry in catalogue.where((e) => e.tmdbId != null))
@@ -201,6 +271,7 @@ class MatchingProcessor {
     return _catByTitle["$normTitle:$format"];
   }
 
+  /// Classifies a list of resolved canonical spines into owned, not-owned, and unrecognised buckets.
   ShopCheckResult bucketSpines(List<CanonicalSpine> canonicalised) {
     final ownedBluray = <BucketEntry>[];
     final ownedDvd = <BucketEntry>[];

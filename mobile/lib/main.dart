@@ -28,6 +28,7 @@ void main() async {
   runApp(const MyApp());
 }
 
+/// The root widget of the application initializing the theme configuration.
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
@@ -42,6 +43,7 @@ class MyApp extends StatelessWidget {
   }
 }
 
+/// The main layout screen coordinating index switching across tab screens.
 class MainNavigationScreen extends StatefulWidget {
   const MainNavigationScreen({super.key});
 
@@ -136,6 +138,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 // ----------------------------------------------------
 // TAB 1: SHOP CHECK
 // ----------------------------------------------------
+/// The tab screen displaying shop-shelf check camera/gallery scanning results.
 class ShopCheckTab extends StatefulWidget {
   final bool isActive;
   const ShopCheckTab({super.key, required this.isActive});
@@ -653,6 +656,7 @@ class LedgerRow extends StatelessWidget {
 // ----------------------------------------------------
 // TAB 2: CATALOGUE TAB
 // ----------------------------------------------------
+/// The tab screen displaying the catalogue inventory checklist.
 class CatalogueTab extends StatefulWidget {
   const CatalogueTab({super.key});
 
@@ -858,6 +862,7 @@ class _CatalogueTabState extends State<CatalogueTab> {
   }
 }
 
+/// Prompts the user to select which format restriction ("any", "bluray", "dvd") to apply to a wanted entry.
 Future<String?> _askWantedFormat(BuildContext context, String title) async {
   return showDialog<String?>(
     context: context,
@@ -884,6 +889,7 @@ Future<String?> _askWantedFormat(BuildContext context, String title) async {
   );
 }
 
+/// Splits the longest word in [query] into all possible 3+ character segment combinations.
 List<String> _generateSplitQueries(String query) {
   final cleanQuery = query.trim();
   if (cleanQuery.isEmpty) return [cleanQuery];
@@ -921,6 +927,7 @@ List<String> _generateSplitQueries(String query) {
   return results;
 }
 
+/// Opens a dialog to search TMDB for movies and add them to the wishlist database.
 Future<void> showSearchWantedDialog(BuildContext context, {String? initialQuery}) {
   final searchController = TextEditingController(text: initialQuery);
   bool isSearching = false;
@@ -1097,6 +1104,7 @@ Future<void> showSearchWantedDialog(BuildContext context, {String? initialQuery}
 // ----------------------------------------------------
 // TAB 3: WANTED LIST TAB
 // ----------------------------------------------------
+/// The tab screen displaying the wishlist / wanted entries table.
 class WantedListTab extends StatefulWidget {
   const WantedListTab({super.key});
 
@@ -1183,9 +1191,15 @@ class _WantedListTabState extends State<WantedListTab> {
   }
 }
 
+/// Represents a single movie hit result from a TMDB search query.
 class TmdbSearchHit {
+  /// The TMDB movie identifier.
   final int tmdbId;
+
+  /// The movie title.
   final String title;
+
+  /// The movie release year.
   final int releaseYear;
 
   TmdbSearchHit({
@@ -1198,6 +1212,7 @@ class TmdbSearchHit {
 // ----------------------------------------------------
 // TAB 4: SETTINGS & BACKUPS
 // ----------------------------------------------------
+/// The tab screen displaying settings configuration and database backup/restore operations.
 class SettingsTab extends StatefulWidget {
   const SettingsTab({super.key});
 
