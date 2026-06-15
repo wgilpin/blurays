@@ -35,6 +35,7 @@ def get_wanted(session: Session = Depends(get_session)) -> WantedListResponse:
                 tmdb_id=row.tmdb_id,
                 canonical_title=row.canonical_title,
                 release_year=row.release_year,
+                format=row.format,  # type: ignore[arg-type]
             )
             for row in rows
         ]
@@ -50,7 +51,18 @@ async def post_wanted(
         select(WantedEntry).where(WantedEntry.tmdb_id == payload.tmdb_id)
     ).scalar_one_or_none()
     if existing is not None:
-        raise HTTPException(status_code=409, detail="already on wanted list")
+        if existing.format == payload.format:
+            raise HTTPException(status_code=409, detail="already on wanted list")
+        # Update existing format constraint
+        existing.format = payload.format
+        session.commit()
+        return WantedEntryOut(
+            id=existing.id,
+            tmdb_id=existing.tmdb_id,
+            canonical_title=existing.canonical_title,
+            release_year=existing.release_year,
+            format=existing.format,
+        )
 
     canon = await tmdb.fetch_by_id(payload.tmdb_id)
     if canon is None:
@@ -60,16 +72,18 @@ async def post_wanted(
         tmdb_id=payload.tmdb_id,
         canonical_title=canon.canonical_title,
         release_year=canon.release_year,
+        format=payload.format,
     )
     session.add(row)
     session.flush()
     session.commit()
-    log.info("post_wanted tmdb_id=%d", payload.tmdb_id)
+    log.info("post_wanted tmdb_id=%d format=%s", payload.tmdb_id, payload.format)
     return WantedEntryOut(
         id=row.id,
         tmdb_id=row.tmdb_id,
         canonical_title=row.canonical_title,
         release_year=row.release_year,
+        format=row.format,  # type: ignore[arg-type]
     )
 
 

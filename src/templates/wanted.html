@@ -10,13 +10,22 @@
 
 <table id="wanted-table">
   <thead>
-    <tr><th>Title</th><th>Year</th><th></th></tr>
+    <tr><th>Title</th><th>Year</th><th>Format</th><th></th></tr>
   </thead>
   <tbody>
     {% for w in wanted %}
     <tr id="wrow-{{ w.id }}">
       <td>{{ w.canonical_title }}</td>
       <td>{{ w.release_year }}</td>
+      <td>
+        {% if w.format == 'bluray' %}
+          Blu-ray
+        {% elif w.format == 'dvd' %}
+          DVD
+        {% else %}
+          Any
+        {% endif %}
+      </td>
       <td>
         <button hx-delete="/api/wanted/{{ w.id }}"
                 hx-target="#wrow-{{ w.id }}"

@@ -138,3 +138,60 @@ def test_title_fallback_when_one_side_has_tmdb_id() -> None:
     ]
     result = bucket_spines(canonicalised, catalogue, [])
     assert len(result.owned_bluray) == 1
+
+
+def test_wanted_format_specific_dvd_matches_dvd_only() -> None:
+    wanted = [{"tmdb_id": 155, "canonical_title": "The Dark Knight", "release_year": 2008, "format": "dvd"}]
+    # Case 1: Scanned DVD matches
+    canonicalised_dvd = [
+        _spine("The Dark Knight", tmdb_id=155, canonical_title="The Dark Knight", release_year=2008, format_guess="dvd")
+    ]
+    result_dvd = bucket_spines(canonicalised_dvd, [], wanted)
+    assert len(result_dvd.not_owned) == 1
+    assert result_dvd.not_owned[0].wanted is True
+
+    # Case 2: Scanned Blu-ray does NOT match wanted DVD
+    canonicalised_br = [
+        _spine("The Dark Knight", tmdb_id=155, canonical_title="The Dark Knight", release_year=2008, format_guess="bluray")
+    ]
+    result_br = bucket_spines(canonicalised_br, [], wanted)
+    assert len(result_br.not_owned) == 1
+    assert result_br.not_owned[0].wanted is False
+
+
+def test_wanted_format_specific_bluray_matches_bluray_only() -> None:
+    wanted = [{"tmdb_id": 155, "canonical_title": "The Dark Knight", "release_year": 2008, "format": "bluray"}]
+    # Case 1: Scanned Blu-ray matches
+    canonicalised_br = [
+        _spine("The Dark Knight", tmdb_id=155, canonical_title="The Dark Knight", release_year=2008, format_guess="bluray")
+    ]
+    result_br = bucket_spines(canonicalised_br, [], wanted)
+    assert len(result_br.not_owned) == 1
+    assert result_br.not_owned[0].wanted is True
+
+    # Case 2: Scanned DVD does NOT match wanted Blu-ray
+    canonicalised_dvd = [
+        _spine("The Dark Knight", tmdb_id=155, canonical_title="The Dark Knight", release_year=2008, format_guess="dvd")
+    ]
+    result_dvd = bucket_spines(canonicalised_dvd, [], wanted)
+    assert len(result_dvd.not_owned) == 1
+    assert result_dvd.not_owned[0].wanted is False
+
+
+def test_wanted_format_agnostic_matches_any() -> None:
+    wanted = [{"tmdb_id": 155, "canonical_title": "The Dark Knight", "release_year": 2008, "format": None}]
+    # Scanned DVD matches format-agnostic
+    canonicalised_dvd = [
+        _spine("The Dark Knight", tmdb_id=155, canonical_title="The Dark Knight", release_year=2008, format_guess="dvd")
+    ]
+    result_dvd = bucket_spines(canonicalised_dvd, [], wanted)
+    assert len(result_dvd.not_owned) == 1
+    assert result_dvd.not_owned[0].wanted is True
+
+    # Scanned Blu-ray matches format-agnostic
+    canonicalised_br = [
+        _spine("The Dark Knight", tmdb_id=155, canonical_title="The Dark Knight", release_year=2008, format_guess="bluray")
+    ]
+    result_br = bucket_spines(canonicalised_br, [], wanted)
+    assert len(result_br.not_owned) == 1
+    assert result_br.not_owned[0].wanted is True

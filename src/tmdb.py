@@ -7,6 +7,8 @@ spine stays in the unrecognised bucket (conservative on ownership claims).
 
 from __future__ import annotations
 
+import asyncio
+import itertools
 import logging
 import re
 
@@ -92,6 +94,40 @@ class TmdbSearchHit(BaseModel):
     release_year: int | None
 
 
+def _generate_split_queries(query: str) -> list[str]:
+    clean_query = query.strip()
+    if not clean_query:
+        return [clean_query]
+
+    words = clean_query.split()
+    longest_word = ""
+    longest_idx = -1
+
+    for idx, word in enumerate(words):
+        # Strip punctuation to check word length
+        clean_word = re.sub(r"[^\w]", "", word)
+        if len(clean_word) >= 6 and clean_word.isalpha():
+            if len(clean_word) > len(longest_word):
+                longest_word = clean_word
+                longest_idx = idx
+
+    if longest_idx == -1:
+        return [clean_query]
+
+    results = [clean_query]
+    orig_word = words[longest_idx]
+
+    # Generate split options for the longest word (each part >= 3 chars)
+    for i in range(3, len(orig_word) - 2):
+        part1 = orig_word[:i]
+        part2 = orig_word[i:]
+        split_words = list(words)
+        split_words[longest_idx] = f"{part1} {part2}"
+        results.append(" ".join(split_words))
+
+    return results
+
+
 async def search_raw(query: str, limit: int = 10) -> list[TmdbSearchHit]:
     """Proxy for TMDB search (used by the wanted-add picker).
 
@@ -99,41 +135,59 @@ async def search_raw(query: str, limit: int = 10) -> list[TmdbSearchHit]:
     Raises TmdbError on transport / non-2xx response failures.
     """
     settings = get_settings()
-    log.info("tmdb.search_raw query=%r limit=%d", query, limit)
-    try:
+    queries = _generate_split_queries(query)
+    log.info("tmdb.search_raw query=%r generated_queries=%r limit=%d", query, queries, limit)
+
+    async def fetch_one(q: str) -> httpx.Response:
         async with httpx.AsyncClient(base_url=_BASE_URL, timeout=_TIMEOUT_SECONDS) as client:
-            response = await client.get(
+            return await client.get(
                 "/3/search/movie",
                 params={
                     "api_key": settings.tmdb_api_key,
-                    "query": query,
+                    "query": q,
                     "include_adult": "false",
                     "language": "en-US",
                 },
             )
+
+    try:
+        responses = await asyncio.gather(*(fetch_one(q) for q in queries))
     except httpx.HTTPError as exc:
-        log.warning("tmdb.search_raw transport error query=%r: %s", query, exc)
+        log.warning("tmdb.search_raw transport error queries=%r: %s", queries, exc)
         raise TmdbError(f"transport error: {exc}") from exc
 
-    if response.status_code != 200:
-        raise TmdbError(f"tmdb status {response.status_code}")
-
-    payload = response.json()
-    results = payload.get("results") or []
+    seen_ids = set()
     hits: list[TmdbSearchHit] = []
-    for hit in results[:limit]:
-        tmdb_id = hit.get("id")
-        title = hit.get("title") or hit.get("original_title") or ""
-        if tmdb_id is None or not title:
-            continue
-        hits.append(
-            TmdbSearchHit(
-                tmdb_id=int(tmdb_id),
-                title=title,
-                release_year=_release_year(hit.get("release_date")),
+
+    for response in responses:
+        if response.status_code != 200:
+            log.warning(
+                "tmdb.search_raw status=%s response=%r",
+                response.status_code,
+                response.text[:200]
             )
-        )
-    return hits
+            continue
+
+        payload = response.json()
+        results = payload.get("results") or []
+        for hit in results:
+            tmdb_id = hit.get("id")
+            title = hit.get("title") or hit.get("original_title") or ""
+            if tmdb_id is None or not title:
+                continue
+
+            tid = int(tmdb_id)
+            if tid not in seen_ids:
+                seen_ids.add(tid)
+                hits.append(
+                    TmdbSearchHit(
+                        tmdb_id=tid,
+                        title=title,
+                        release_year=_release_year(hit.get("release_date")),
+                    )
+                )
+
+    return hits[:limit]
 
 
 async def fetch_by_id(tmdb_id: int) -> CanonicalFilm | None:
@@ -173,49 +227,54 @@ async def search_movie(query: str, year: int | None) -> CanonicalFilm | None:
     Raises TmdbError on transport / non-2xx response failures.
     """
     settings = get_settings()
-    params: dict[str, str] = {
-        "api_key": settings.tmdb_api_key,
-        "query": query,
-        "include_adult": "false",
-        "language": "en-US",
-    }
-    if year is not None:
-        params["primary_release_year"] = str(year)
-        params["year"] = str(year)
+    queries = _generate_split_queries(query)
+    log.info("tmdb.search_movie query=%r generated_queries=%r year=%s", query, queries, year)
 
-    log.info("tmdb.search_movie query=%r year=%s", query, year)
+    async def fetch_one(q: str) -> httpx.Response:
+        params: dict[str, str] = {
+            "api_key": settings.tmdb_api_key,
+            "query": q,
+            "include_adult": "false",
+            "language": "en-US",
+        }
+        if year is not None:
+            params["primary_release_year"] = str(year)
+            params["year"] = str(year)
+
+        async with httpx.AsyncClient(base_url=_BASE_URL, timeout=_TIMEOUT_SECONDS) as client:
+            return await client.get("/3/search/movie", params=params)
 
     try:
-        async with httpx.AsyncClient(base_url=_BASE_URL, timeout=_TIMEOUT_SECONDS) as client:
-            response = await client.get("/3/search/movie", params=params)
+        responses = await asyncio.gather(*(fetch_one(q) for q in queries))
     except httpx.HTTPError as exc:
-        log.warning("tmdb.search_movie transport error query=%r: %s", query, exc)
+        log.warning("tmdb.search_movie transport error queries=%r: %s", queries, exc)
         raise TmdbError(f"transport error: {exc}") from exc
 
-    if response.status_code != 200:
-        log.warning(
-            "tmdb.search_movie non-200 query=%r status=%s body=%r",
-            query,
-            response.status_code,
-            response.text[:200],
-        )
-        raise TmdbError(f"tmdb status {response.status_code}")
-
-    payload = response.json()
-    results = payload.get("results") or []
-    log.info("tmdb.search_movie query=%r returned=%d", query, len(results))
-
-    for hit in results:
-        title = hit.get("title") or hit.get("original_title") or ""
-        candidate_year = _release_year(hit.get("release_date"))
-        if _accepts(query, title, year, candidate_year):
-            tmdb_id = hit.get("id")
-            if tmdb_id is None or candidate_year is None or not title:
-                continue
-            return CanonicalFilm(
-                tmdb_id=int(tmdb_id),
-                canonical_title=title,
-                release_year=candidate_year,
+    for q, response in zip(queries, responses, strict=True):
+        if response.status_code != 200:
+            log.warning(
+                "tmdb.search_movie non-200 query=%r status=%s body=%r",
+                q,
+                response.status_code,
+                response.text[:200],
             )
+            continue
+
+        payload = response.json()
+        results = payload.get("results") or []
+        log.info("tmdb.search_movie query=%r returned=%d", q, len(results))
+
+        for hit in results:
+            title = hit.get("title") or hit.get("original_title") or ""
+            candidate_year = _release_year(hit.get("release_date"))
+            if _accepts(q, title, year, candidate_year):
+                tmdb_id = hit.get("id")
+                if tmdb_id is None or candidate_year is None or not title:
+                    continue
+                return CanonicalFilm(
+                    tmdb_id=int(tmdb_id),
+                    canonical_title=title,
+                    release_year=candidate_year,
+                )
 
     return None

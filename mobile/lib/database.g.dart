@@ -523,6 +523,15 @@ class $WantedEntriesTable extends WantedEntries
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _formatMeta = const VerificationMeta('format');
+  @override
+  late final GeneratedColumn<String> format = GeneratedColumn<String>(
+    'format',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -541,6 +550,7 @@ class $WantedEntriesTable extends WantedEntries
     tmdbId,
     canonicalTitle,
     releaseYear,
+    format,
     createdAt,
   ];
   @override
@@ -588,6 +598,12 @@ class $WantedEntriesTable extends WantedEntries
     } else if (isInserting) {
       context.missing(_releaseYearMeta);
     }
+    if (data.containsKey('format')) {
+      context.handle(
+        _formatMeta,
+        format.isAcceptableOrUnknown(data['format']!, _formatMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -619,6 +635,10 @@ class $WantedEntriesTable extends WantedEntries
         DriftSqlType.int,
         data['${effectivePrefix}release_year'],
       )!,
+      format: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}format'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -637,12 +657,14 @@ class WantedEntry extends DataClass implements Insertable<WantedEntry> {
   final int tmdbId;
   final String canonicalTitle;
   final int releaseYear;
+  final String? format;
   final DateTime createdAt;
   const WantedEntry({
     required this.id,
     required this.tmdbId,
     required this.canonicalTitle,
     required this.releaseYear,
+    this.format,
     required this.createdAt,
   });
   @override
@@ -652,6 +674,9 @@ class WantedEntry extends DataClass implements Insertable<WantedEntry> {
     map['tmdb_id'] = Variable<int>(tmdbId);
     map['canonical_title'] = Variable<String>(canonicalTitle);
     map['release_year'] = Variable<int>(releaseYear);
+    if (!nullToAbsent || format != null) {
+      map['format'] = Variable<String>(format);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -662,6 +687,9 @@ class WantedEntry extends DataClass implements Insertable<WantedEntry> {
       tmdbId: Value(tmdbId),
       canonicalTitle: Value(canonicalTitle),
       releaseYear: Value(releaseYear),
+      format: format == null && nullToAbsent
+          ? const Value.absent()
+          : Value(format),
       createdAt: Value(createdAt),
     );
   }
@@ -676,6 +704,7 @@ class WantedEntry extends DataClass implements Insertable<WantedEntry> {
       tmdbId: serializer.fromJson<int>(json['tmdbId']),
       canonicalTitle: serializer.fromJson<String>(json['canonicalTitle']),
       releaseYear: serializer.fromJson<int>(json['releaseYear']),
+      format: serializer.fromJson<String?>(json['format']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -687,6 +716,7 @@ class WantedEntry extends DataClass implements Insertable<WantedEntry> {
       'tmdbId': serializer.toJson<int>(tmdbId),
       'canonicalTitle': serializer.toJson<String>(canonicalTitle),
       'releaseYear': serializer.toJson<int>(releaseYear),
+      'format': serializer.toJson<String?>(format),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -696,12 +726,14 @@ class WantedEntry extends DataClass implements Insertable<WantedEntry> {
     int? tmdbId,
     String? canonicalTitle,
     int? releaseYear,
+    Value<String?> format = const Value.absent(),
     DateTime? createdAt,
   }) => WantedEntry(
     id: id ?? this.id,
     tmdbId: tmdbId ?? this.tmdbId,
     canonicalTitle: canonicalTitle ?? this.canonicalTitle,
     releaseYear: releaseYear ?? this.releaseYear,
+    format: format.present ? format.value : this.format,
     createdAt: createdAt ?? this.createdAt,
   );
   WantedEntry copyWithCompanion(WantedEntriesCompanion data) {
@@ -714,6 +746,7 @@ class WantedEntry extends DataClass implements Insertable<WantedEntry> {
       releaseYear: data.releaseYear.present
           ? data.releaseYear.value
           : this.releaseYear,
+      format: data.format.present ? data.format.value : this.format,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -725,6 +758,7 @@ class WantedEntry extends DataClass implements Insertable<WantedEntry> {
           ..write('tmdbId: $tmdbId, ')
           ..write('canonicalTitle: $canonicalTitle, ')
           ..write('releaseYear: $releaseYear, ')
+          ..write('format: $format, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -732,7 +766,7 @@ class WantedEntry extends DataClass implements Insertable<WantedEntry> {
 
   @override
   int get hashCode =>
-      Object.hash(id, tmdbId, canonicalTitle, releaseYear, createdAt);
+      Object.hash(id, tmdbId, canonicalTitle, releaseYear, format, createdAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -741,6 +775,7 @@ class WantedEntry extends DataClass implements Insertable<WantedEntry> {
           other.tmdbId == this.tmdbId &&
           other.canonicalTitle == this.canonicalTitle &&
           other.releaseYear == this.releaseYear &&
+          other.format == this.format &&
           other.createdAt == this.createdAt);
 }
 
@@ -749,6 +784,7 @@ class WantedEntriesCompanion extends UpdateCompanion<WantedEntry> {
   final Value<int> tmdbId;
   final Value<String> canonicalTitle;
   final Value<int> releaseYear;
+  final Value<String?> format;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
   const WantedEntriesCompanion({
@@ -756,6 +792,7 @@ class WantedEntriesCompanion extends UpdateCompanion<WantedEntry> {
     this.tmdbId = const Value.absent(),
     this.canonicalTitle = const Value.absent(),
     this.releaseYear = const Value.absent(),
+    this.format = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -764,6 +801,7 @@ class WantedEntriesCompanion extends UpdateCompanion<WantedEntry> {
     required int tmdbId,
     required String canonicalTitle,
     required int releaseYear,
+    this.format = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : tmdbId = Value(tmdbId),
@@ -774,6 +812,7 @@ class WantedEntriesCompanion extends UpdateCompanion<WantedEntry> {
     Expression<int>? tmdbId,
     Expression<String>? canonicalTitle,
     Expression<int>? releaseYear,
+    Expression<String>? format,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -782,6 +821,7 @@ class WantedEntriesCompanion extends UpdateCompanion<WantedEntry> {
       if (tmdbId != null) 'tmdb_id': tmdbId,
       if (canonicalTitle != null) 'canonical_title': canonicalTitle,
       if (releaseYear != null) 'release_year': releaseYear,
+      if (format != null) 'format': format,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -792,6 +832,7 @@ class WantedEntriesCompanion extends UpdateCompanion<WantedEntry> {
     Value<int>? tmdbId,
     Value<String>? canonicalTitle,
     Value<int>? releaseYear,
+    Value<String?>? format,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
   }) {
@@ -800,6 +841,7 @@ class WantedEntriesCompanion extends UpdateCompanion<WantedEntry> {
       tmdbId: tmdbId ?? this.tmdbId,
       canonicalTitle: canonicalTitle ?? this.canonicalTitle,
       releaseYear: releaseYear ?? this.releaseYear,
+      format: format ?? this.format,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -820,6 +862,9 @@ class WantedEntriesCompanion extends UpdateCompanion<WantedEntry> {
     if (releaseYear.present) {
       map['release_year'] = Variable<int>(releaseYear.value);
     }
+    if (format.present) {
+      map['format'] = Variable<String>(format.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -836,6 +881,7 @@ class WantedEntriesCompanion extends UpdateCompanion<WantedEntry> {
           ..write('tmdbId: $tmdbId, ')
           ..write('canonicalTitle: $canonicalTitle, ')
           ..write('releaseYear: $releaseYear, ')
+          ..write('format: $format, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -1699,6 +1745,7 @@ typedef $$WantedEntriesTableCreateCompanionBuilder =
       required int tmdbId,
       required String canonicalTitle,
       required int releaseYear,
+      Value<String?> format,
       Value<DateTime> createdAt,
       Value<int> rowid,
     });
@@ -1708,6 +1755,7 @@ typedef $$WantedEntriesTableUpdateCompanionBuilder =
       Value<int> tmdbId,
       Value<String> canonicalTitle,
       Value<int> releaseYear,
+      Value<String?> format,
       Value<DateTime> createdAt,
       Value<int> rowid,
     });
@@ -1738,6 +1786,11 @@ class $$WantedEntriesTableFilterComposer
 
   ColumnFilters<int> get releaseYear => $composableBuilder(
     column: $table.releaseYear,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get format => $composableBuilder(
+    column: $table.format,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1776,6 +1829,11 @@ class $$WantedEntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get format => $composableBuilder(
+    column: $table.format,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -1806,6 +1864,9 @@ class $$WantedEntriesTableAnnotationComposer
     column: $table.releaseYear,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get format =>
+      $composableBuilder(column: $table.format, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -1846,6 +1907,7 @@ class $$WantedEntriesTableTableManager
                 Value<int> tmdbId = const Value.absent(),
                 Value<String> canonicalTitle = const Value.absent(),
                 Value<int> releaseYear = const Value.absent(),
+                Value<String?> format = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WantedEntriesCompanion(
@@ -1853,6 +1915,7 @@ class $$WantedEntriesTableTableManager
                 tmdbId: tmdbId,
                 canonicalTitle: canonicalTitle,
                 releaseYear: releaseYear,
+                format: format,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -1862,6 +1925,7 @@ class $$WantedEntriesTableTableManager
                 required int tmdbId,
                 required String canonicalTitle,
                 required int releaseYear,
+                Value<String?> format = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WantedEntriesCompanion.insert(
@@ -1869,6 +1933,7 @@ class $$WantedEntriesTableTableManager
                 tmdbId: tmdbId,
                 canonicalTitle: canonicalTitle,
                 releaseYear: releaseYear,
+                format: format,
                 createdAt: createdAt,
                 rowid: rowid,
               ),

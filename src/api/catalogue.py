@@ -54,7 +54,13 @@ def _build_snapshot(session: Session) -> CatalogueSnapshot:
             }
             for e in entries
         ],
-        "wanted": [{"tmdb_id": w.tmdb_id} for w in wanted],
+        "wanted": [
+            {
+                "tmdb_id": w.tmdb_id,
+                "format": w.format,
+            }
+            for w in wanted
+        ],
     }
     digest = hashlib.sha256(json.dumps(payload_for_hash, sort_keys=True).encode()).hexdigest()[:8]
     version = f"v1-{generated_at}-{digest}"
@@ -77,6 +83,7 @@ def _build_snapshot(session: Session) -> CatalogueSnapshot:
                 tmdb_id=w.tmdb_id,
                 canonical_title=w.canonical_title,
                 release_year=w.release_year,
+                format=w.format,  # type: ignore[arg-type]
             )
             for w in wanted
         ],

@@ -123,6 +123,7 @@ async function replaceSnapshot(payload) {
       tmdb_id: w.tmdb_id,
       canonical_title: w.canonical_title,
       release_year: w.release_year,
+      format: w.format,
     });
   }
   meta.put({ key: "snapshot_version", value: payload.version });

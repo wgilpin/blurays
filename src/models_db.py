@@ -38,12 +38,16 @@ class CatalogueEntry(Base):
 
 class WantedEntry(Base):
     __tablename__ = "wanted_entries"
-    __table_args__ = (UniqueConstraint("tmdb_id", name="uq_wanted_tmdb"),)
+    __table_args__ = (
+        UniqueConstraint("tmdb_id", name="uq_wanted_tmdb"),
+        CheckConstraint("format IN ('dvd','bluray')", name="ck_wanted_format"),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
     tmdb_id: Mapped[int] = mapped_column(Integer, nullable=False)
     canonical_title: Mapped[str] = mapped_column(String, nullable=False)
     release_year: Mapped[int] = mapped_column(Integer, nullable=False)
+    format: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

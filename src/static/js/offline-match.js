@@ -53,12 +53,16 @@ export async function bucketSpines(recognisedResponse) {
     if (e.tmdb_id != null) byTmdb.set(`${e.tmdb_id}:${e.format}`, e);
     byTitle.set(`${normaliseTitle(e.canonical_title)}:${e.format}`, e);
   }
-  const wantedTmdbIds = new Set(
-    wantedRows.filter((w) => w.tmdb_id != null).map((w) => w.tmdb_id)
-  );
-  const wantedTitles = new Set(
-    wantedRows.map((w) => normaliseTitle(w.canonical_title))
-  );
+  const wantedByTmdb = new Map();
+  const wantedByTitle = new Map();
+  for (const w of wantedRows) {
+    if (w.tmdb_id != null) {
+      wantedByTmdb.set(w.tmdb_id, w);
+    }
+    if (w.canonical_title) {
+      wantedByTitle.set(normaliseTitle(w.canonical_title), w);
+    }
+  }
 
   const result = {
     owned_bluray: [],
@@ -94,8 +98,19 @@ export async function bucketSpines(recognisedResponse) {
     const blurayHit = lookup("bluray");
     const dvdHit = lookup("dvd");
     const isOwned = !!(blurayHit || dvdHit);
-    const wantedMatch =
-      (tmdbId != null && wantedTmdbIds.has(tmdbId)) || wantedTitles.has(norm);
+
+    const wantedEntry = (tmdbId != null) ? wantedByTmdb.get(tmdbId) : wantedByTitle.get(norm);
+    let wantedMatch = false;
+    if (wantedEntry) {
+      const wantedFormat = wantedEntry.format;
+      if (!wantedFormat) {
+        wantedMatch = !isOwned;
+      } else if (wantedFormat === "bluray") {
+        wantedMatch = (spine.format_guess === "bluray") && !blurayHit;
+      } else if (wantedFormat === "dvd") {
+        wantedMatch = (spine.format_guess === "dvd") && !dvdHit;
+      }
+    }
 
     const entry = {
       tmdb_id: tmdbId,

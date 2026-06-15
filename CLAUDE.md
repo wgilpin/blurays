@@ -1,5 +1,8 @@
 # Project Context
 
+> [!WARNING]
+> **DEPRECATION NOTICE**: The Python backend/FastAPI web application (in `src/`) is deprecated. Future edits and feature development should focus exclusively on the local Flutter application located in the `mobile/` directory.
+
 <!-- SPECKIT START -->
 Active plan: [specs/001-blu-ray-dedup-app/plan.md](specs/001-blu-ray-dedup-app/plan.md)
 

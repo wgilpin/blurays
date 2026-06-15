@@ -27,6 +27,7 @@ class WantedEntries extends Table {
   IntColumn get tmdbId => integer()();
   TextColumn get canonicalTitle => text()();
   IntColumn get releaseYear => integer()();
+  TextColumn get format => text().nullable()(); // "dvd", "bluray", or null
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
   @override
@@ -54,7 +55,18 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration {
+    return MigrationStrategy(
+      onUpgrade: (migrator, from, to) async {
+        if (from < 2) {
+          await migrator.addColumn(wantedEntries, wantedEntries.format);
+        }
+      },
+    );
+  }
 
   // Bulk transaction for atomic catalog seeding
   Future<void> replaceCatalogue(List<CatalogueEntriesCompanion> newEntries) async {

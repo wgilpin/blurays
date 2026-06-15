@@ -3,6 +3,9 @@
 **Branch**: `001-blu-ray-dedup-app` | **Date**: 2026-04-26 | **Spec**: [spec.md](./spec.md)
 **Input**: Feature specification from `/specs/001-blu-ray-dedup-app/spec.md`
 
+> [!WARNING]
+> **DEPRECATION NOTICE**: The Python backend/FastAPI web application (in `src/`) is deprecated. Future edits and feature development should focus exclusively on the local Flutter application located in the `mobile/` directory.
+
 ## Summary
 
 A single-user installable PWA that helps the user avoid duplicate DVD/Blu-ray purchases in charity shops. The user photographs shop shelves and gets a three-bucket result (owned-on-Blu-ray / owned-on-DVD / not-owned) with wanted-list hits highlighted. Recognition is server-side (Gemini 3 multimodal → TMDB canonicalisation → Postgres catalogue); matching runs client-side against an IndexedDB snapshot so it works offline in shops with poor signal. Catalogue maintenance is full re-seed via shelf photos, never incremental edits at scale.

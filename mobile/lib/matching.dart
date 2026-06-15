@@ -153,12 +153,14 @@ class WantedItem {
   final int tmdbId;
   final String canonicalTitle;
   final int releaseYear;
+  final String? format; // "dvd", "bluray", or null
 
   WantedItem({
     required this.id,
     required this.tmdbId,
     required this.canonicalTitle,
     required this.releaseYear,
+    this.format,
   });
 }
 
@@ -168,8 +170,8 @@ class MatchingProcessor {
 
   late final Map<String, CatalogueItem> _catByTmdb;
   late final Map<String, CatalogueItem> _catByTitle;
-  late final Set<int> _wantedIds;
-  late final Set<String> _wantedTitles;
+  late final Map<int, WantedItem> _wantedByTmdb;
+  late final Map<String, WantedItem> _wantedByTitle;
 
   MatchingProcessor(this.catalogue, this.wantedList) {
     _catByTmdb = {
@@ -182,8 +184,13 @@ class MatchingProcessor {
         "${MatchingEngine.normaliseTitle(entry.canonicalTitle)}:${entry.format}": entry
     };
 
-    _wantedIds = wantedList.map((w) => w.tmdbId).toSet();
-    _wantedTitles = wantedList.map((w) => MatchingEngine.normaliseTitle(w.canonicalTitle)).toSet();
+    _wantedByTmdb = {
+      for (var w in wantedList) w.tmdbId: w
+    };
+    
+    _wantedByTitle = {
+      for (var w in wantedList) MatchingEngine.normaliseTitle(w.canonicalTitle): w
+    };
   }
 
   CatalogueItem? _lookup(String format, int? tmdbId, String normTitle) {
@@ -216,8 +223,18 @@ class MatchingProcessor {
       final dvdHit = _lookup("dvd", tmdbId, norm);
       final isOwned = (blurayHit != null || dvdHit != null);
 
-      final wantedMatch = (tmdbId != null && _wantedIds.contains(tmdbId)) || _wantedTitles.contains(norm);
-      final wantedFlag = wantedMatch && !isOwned;
+      final wantedEntry = (tmdbId != null) ? _wantedByTmdb[tmdbId] : _wantedByTitle[norm];
+      bool wantedFlag = false;
+      if (wantedEntry != null) {
+        final wantedFormat = wantedEntry.format;
+        if (wantedFormat == null || wantedFormat.isEmpty) {
+          wantedFlag = !isOwned;
+        } else if (wantedFormat == 'bluray') {
+          wantedFlag = (spine.formatGuess == 'bluray') && (blurayHit == null);
+        } else if (wantedFormat == 'dvd') {
+          wantedFlag = (spine.formatGuess == 'dvd') && (dvdHit == null);
+        }
+      }
 
       final entry = BucketEntry(
         tmdbId: tmdbId,

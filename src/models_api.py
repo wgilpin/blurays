@@ -54,6 +54,7 @@ class WantedSnapshotEntry(BaseModel):
     tmdb_id: int
     canonical_title: str
     release_year: int
+    format: Format | None = None
 
 
 class CatalogueSnapshot(BaseModel):
@@ -104,6 +105,7 @@ class CatalogueEntryOut(BaseModel):
 
 class WantedEntryCreate(BaseModel):
     tmdb_id: int
+    format: Format | None = None
 
 
 class WantedEntryOut(BaseModel):
@@ -111,6 +113,7 @@ class WantedEntryOut(BaseModel):
     tmdb_id: int
     canonical_title: str
     release_year: int
+    format: Format | None = None
 
 
 class WantedListResponse(BaseModel):

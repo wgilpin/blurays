@@ -114,3 +114,25 @@ async def test_transport_error_raises_typed(monkeypatch: pytest.MonkeyPatch) -> 
     _attach(monkeypatch, handler)
     with pytest.raises(tmdb.TmdbError):
         await tmdb.search_movie("Anything", None)
+
+
+def test_generate_split_queries() -> None:
+    from src.tmdb import _generate_split_queries
+    # Basic cases
+    assert _generate_split_queries("The Dambusters") == [
+        "The Dambusters",
+        "The Dam busters",
+        "The Damb usters",
+        "The Dambu sters",
+        "The Dambus ters",
+        "The Dambust ers",
+    ]
+    assert _generate_split_queries("Starwars") == [
+        "Starwars",
+        "Sta rwars",
+        "Star wars",
+        "Starw ars",
+    ]
+    # Small words are not split
+    assert _generate_split_queries("Gladi") == ["Gladi"]
+    assert _generate_split_queries("") == [""]

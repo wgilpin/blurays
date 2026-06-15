@@ -66,10 +66,16 @@ def bucket_spines(
             cat_by_tmdb[f"{e['tmdb_id']}:{e['format']}"] = e
         cat_by_title[f"{normalise_title(e['canonical_title'])}:{e['format']}"] = e
 
-    wanted_ids: set[int] = {w["tmdb_id"] for w in wanted if w.get("tmdb_id") is not None}
-    wanted_titles: set[str] = {
-        normalise_title(w["canonical_title"]) for w in wanted if w.get("canonical_title")
-    }
+    wanted_by_id: dict[int, Any] = {}
+    wanted_by_title: dict[str, Any] = {}
+    for w in wanted:
+        is_d = isinstance(w, dict)
+        w_id = w.get("tmdb_id") if is_d else getattr(w, "tmdb_id", None)
+        w_title = w.get("canonical_title") if is_d else getattr(w, "canonical_title", None)
+        if w_id is not None:
+            wanted_by_id[w_id] = w
+        if w_title:
+            wanted_by_title[normalise_title(w_title)] = w
 
     owned_bluray: list[BucketEntry] = []
     owned_dvd: list[BucketEntry] = []
@@ -100,8 +106,26 @@ def bucket_spines(
         dvd_hit = _lookup("dvd", tmdb_id, norm)
         is_owned = bluray_hit is not None or dvd_hit is not None
 
-        wanted_match = (tmdb_id is not None and tmdb_id in wanted_ids) or (norm in wanted_titles)
-        wanted_flag = wanted_match and not is_owned
+        # Look up in wanted list
+        wanted_entry = None
+        if tmdb_id is not None:
+            wanted_entry = wanted_by_id.get(tmdb_id)
+        if wanted_entry is None:
+            wanted_entry = wanted_by_title.get(norm)
+
+        wanted_flag = False
+        if wanted_entry is not None:
+            if isinstance(wanted_entry, dict):
+                wanted_format = wanted_entry.get("format")
+            else:
+                wanted_format = getattr(wanted_entry, "format", None)
+
+            if not wanted_format:
+                wanted_flag = not is_owned
+            elif wanted_format == "bluray":
+                wanted_flag = (spine.format_guess == "bluray") and (bluray_hit is None)
+            elif wanted_format == "dvd":
+                wanted_flag = (spine.format_guess == "dvd") and (dvd_hit is None)
 
         entry = BucketEntry(
             tmdb_id=tmdb_id,

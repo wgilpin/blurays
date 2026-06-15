@@ -148,6 +148,7 @@ class _ShopCheckTabState extends State<ShopCheckTab> {
   bool _isLoading = false;
   String? _statusMessage;
   ShopCheckResult? _result;
+  List<CanonicalSpine>? _lastCanonicalised;
 
   @override
   void initState() {
@@ -258,6 +259,7 @@ class _ShopCheckTabState extends State<ShopCheckTab> {
         tmdbId: r.tmdbId,
         canonicalTitle: r.canonicalTitle,
         releaseYear: r.releaseYear,
+        format: r.format,
       )).toList();
 
       // 5. Run matching engine
@@ -278,6 +280,7 @@ class _ShopCheckTabState extends State<ShopCheckTab> {
       );
 
       setState(() {
+        _lastCanonicalised = canonicalised;
         _result = checkResult;
         _isLoading = false;
         _statusMessage = null;
@@ -288,6 +291,34 @@ class _ShopCheckTabState extends State<ShopCheckTab> {
         _statusMessage = 'Error: ${e.toString().replaceAll('Exception: ', '')}';
       });
     }
+  }
+
+  Future<void> _reRunMatching() async {
+    if (_lastCanonicalised == null) return;
+    final catRows = await db.select(db.catalogueEntries).get();
+    final catItems = catRows.map((r) => CatalogueItem(
+      id: r.id,
+      tmdbId: r.tmdbId,
+      canonicalTitle: r.canonicalTitle,
+      releaseYear: r.releaseYear,
+      format: r.format,
+      sourceConfidence: r.sourceConfidence,
+    )).toList();
+
+    final wantedRows = await db.select(db.wantedEntries).get();
+    final wantedItems = wantedRows.map((r) => WantedItem(
+      id: r.id,
+      tmdbId: r.tmdbId,
+      canonicalTitle: r.canonicalTitle,
+      releaseYear: r.releaseYear,
+      format: r.format,
+    )).toList();
+
+    final processor = MatchingProcessor(catItems, wantedItems);
+    final checkResult = processor.bucketSpines(_lastCanonicalised!);
+    setState(() {
+      _result = checkResult;
+    });
   }
 
   Future<void> _capturePhoto(ImageSource source) async {
@@ -302,6 +333,7 @@ class _ShopCheckTabState extends State<ShopCheckTab> {
         await _processImage(image);
       }
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Failed to capture photo: $e')),
       );
@@ -463,11 +495,46 @@ class _ShopCheckTabState extends State<ShopCheckTab> {
         if (_result!.ownedBluray.contains(item)) ownedFmt = 'Owned (BR)';
         if (_result!.ownedDvd.contains(item)) ownedFmt = 'Owned (DVD)';
 
-        return LedgerRow(
-          title: item.canonicalTitle,
-          format: item.formatGuess ?? 'unknown',
-          statusText: item.wanted ? 'Wanted' : ownedFmt,
-          isWantedHighlight: item.wanted,
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () async {
+            if (item.tmdbId != null) {
+              final selected = await _askWantedFormat(context, item.canonicalTitle);
+              if (selected == null) return;
+              final formatVal = selected == 'any' ? null : selected;
+              
+              final existing = await (db.select(db.wantedEntries)..where((tbl) => tbl.tmdbId.equals(item.tmdbId!))).getSingleOrNull();
+              if (existing != null) {
+                await (db.update(db.wantedEntries)..where((tbl) => tbl.id.equals(existing.id))).write(
+                  WantedEntriesCompanion(format: drift.Value(formatVal))
+                );
+              } else {
+                await db.into(db.wantedEntries).insert(
+                  WantedEntriesCompanion.insert(
+                    tmdbId: item.tmdbId!,
+                    canonicalTitle: item.canonicalTitle,
+                    releaseYear: item.releaseYear ?? 0,
+                    format: drift.Value(formatVal),
+                  ),
+                );
+              }
+              await _reRunMatching();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Updated ${item.canonicalTitle} wishlist format.')),
+                );
+              }
+            } else {
+              await showSearchWantedDialog(context, initialQuery: item.canonicalTitle);
+              await _reRunMatching();
+            }
+          },
+          child: LedgerRow(
+            title: item.canonicalTitle,
+            format: item.formatGuess ?? 'unknown',
+            statusText: item.wanted ? 'Wanted' : ownedFmt,
+            isWantedHighlight: item.wanted,
+          ),
         );
       },
     );
@@ -487,11 +554,18 @@ class _ShopCheckTabState extends State<ShopCheckTab> {
       itemCount: items.length,
       itemBuilder: (context, index) {
         final item = items[index];
-        return LedgerRow(
-          title: item.rawTitle.isEmpty ? '[Obscured spine]' : item.rawTitle,
-          format: item.formatGuess ?? 'unknown',
-          statusText: 'Low Confidence',
-          isWantedHighlight: false,
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () async {
+            await showSearchWantedDialog(context, initialQuery: item.rawTitle.isEmpty ? null : item.rawTitle);
+            await _reRunMatching();
+          },
+          child: LedgerRow(
+            title: item.rawTitle.isEmpty ? '[Obscured spine]' : item.rawTitle,
+            format: item.formatGuess ?? 'unknown',
+            statusText: 'Low Confidence',
+            isWantedHighlight: false,
+          ),
         );
       },
     );
@@ -784,6 +858,242 @@ class _CatalogueTabState extends State<CatalogueTab> {
   }
 }
 
+Future<String?> _askWantedFormat(BuildContext context, String title) async {
+  return showDialog<String?>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: IndustrialSepiaTheme.surfaceBase,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      title: Text('WANTED FORMAT FOR\n${title.toUpperCase()}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+      content: const Text('Which format would you like to add to your wishlist?'),
+      actions: [
+        TextButton(
+          child: const Text('ANY FORMAT', style: TextStyle(color: IndustrialSepiaTheme.primaryDark, fontWeight: FontWeight.bold)),
+          onPressed: () => Navigator.of(ctx).pop('any'),
+        ),
+        TextButton(
+          child: const Text('BLU-RAY', style: TextStyle(color: IndustrialSepiaTheme.primaryDark, fontWeight: FontWeight.bold)),
+          onPressed: () => Navigator.of(ctx).pop('bluray'),
+        ),
+        TextButton(
+          child: const Text('DVD', style: TextStyle(color: IndustrialSepiaTheme.primaryDark, fontWeight: FontWeight.bold)),
+          onPressed: () => Navigator.of(ctx).pop('dvd'),
+        ),
+      ],
+    ),
+  );
+}
+
+List<String> _generateSplitQueries(String query) {
+  final cleanQuery = query.trim();
+  if (cleanQuery.isEmpty) return [cleanQuery];
+
+  final words = cleanQuery.split(RegExp(r'\s+'));
+  String longestWord = "";
+  int longestIdx = -1;
+
+  for (int i = 0; i < words.length; i++) {
+    final word = words[i];
+    final cleanWord = word.replaceAll(RegExp(r'[^\w]'), '');
+    if (cleanWord.length >= 6 && RegExp(r'^[a-zA-Z]+$').hasMatch(cleanWord)) {
+      if (cleanWord.length > longestWord.length) {
+        longestWord = cleanWord;
+        longestIdx = i;
+      }
+    }
+  }
+
+  if (longestIdx == -1) {
+    return [cleanQuery];
+  }
+
+  final List<String> results = [cleanQuery];
+  final origWord = words[longestIdx];
+
+  for (int i = 3; i <= origWord.length - 3; i++) {
+    final part1 = origWord.substring(0, i);
+    final part2 = origWord.substring(i);
+    final List<String> splitWords = List.from(words);
+    splitWords[longestIdx] = '$part1 $part2';
+    results.add(splitWords.join(' '));
+  }
+
+  return results;
+}
+
+Future<void> showSearchWantedDialog(BuildContext context, {String? initialQuery}) {
+  final searchController = TextEditingController(text: initialQuery);
+  bool isSearching = false;
+  List<TmdbSearchHit> searchHits = [];
+  bool autoSearched = false;
+
+  return showDialog(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (context, setStateDialog) {
+        Future<void> performSearch() async {
+          final query = searchController.text.trim();
+          if (query.isEmpty) return;
+
+          setStateDialog(() {
+            isSearching = true;
+            searchHits = [];
+          });
+
+          try {
+            final tmdbKey = await secureStorage.read(key: 'tmdb_api_key') ?? '';
+            if (tmdbKey.isEmpty) {
+              throw Exception('Please configure a TMDB API key in Settings.');
+            }
+
+            final dio = Dio();
+            final queriesToRun = _generateSplitQueries(query);
+
+            final responses = await Future.wait(queriesToRun.map((q) {
+              return dio.get(
+                'https://api.themoviedb.org/3/search/movie',
+                queryParameters: {
+                  'api_key': tmdbKey,
+                  'query': q,
+                  'include_adult': 'false',
+                  'language': 'en-US',
+                },
+              );
+            }));
+
+            final List<TmdbSearchHit> hits = [];
+            final Set<int> seenIds = {};
+
+            for (var response in responses) {
+              final List results = response.data['results'] ?? [];
+              for (var raw in results) {
+                final id = raw['id'];
+                final title = raw['title'] ?? raw['original_title'] ?? '';
+                final dateStr = raw['release_date'] as String?;
+                int? year;
+                if (dateStr != null && dateStr.length >= 4) {
+                  year = int.tryParse(dateStr.substring(0, 4));
+                }
+
+                if (id != null && title.isNotEmpty && year != null) {
+                  if (!seenIds.contains(id)) {
+                    seenIds.add(id);
+                    hits.add(TmdbSearchHit(tmdbId: id, title: title, releaseYear: year));
+                  }
+                }
+              }
+            }
+
+            setStateDialog(() {
+              searchHits = hits;
+              isSearching = false;
+            });
+          } catch (e) {
+            setStateDialog(() {
+              isSearching = false;
+            });
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Search failed: $e')),
+              );
+            }
+          }
+        }
+
+        if (initialQuery != null && initialQuery.isNotEmpty && !autoSearched) {
+          autoSearched = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            performSearch();
+          });
+        }
+
+        return AlertDialog(
+          backgroundColor: IndustrialSepiaTheme.surfaceBase,
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+          title: const Text('SEARCH TMDB', style: TextStyle(fontWeight: FontWeight.bold)),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: searchController,
+                        decoration: const InputDecoration(labelText: 'MOVIE TITLE'),
+                        onSubmitted: (_) => performSearch(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      icon: const Icon(Icons.search, color: IndustrialSepiaTheme.primaryDark),
+                      onPressed: performSearch,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (isSearching)
+                  const Center(child: CircularProgressIndicator(color: IndustrialSepiaTheme.primaryDark))
+                else
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: searchHits.length,
+                      itemBuilder: (context, index) {
+                        final hit = searchHits[index];
+                        return ListTile(
+                          title: Text(hit.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                          subtitle: Text('Released: ${hit.releaseYear}'),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.bookmark_add, color: IndustrialSepiaTheme.primaryDark),
+                            onPressed: () async {
+                              final selected = await _askWantedFormat(context, hit.title);
+                              if (selected == null) return;
+                              if (!context.mounted) return;
+                              final formatVal = selected == 'any' ? null : selected;
+                              try {
+                                await db.into(db.wantedEntries).insert(
+                                  WantedEntriesCompanion.insert(
+                                    tmdbId: hit.tmdbId,
+                                    canonicalTitle: hit.title,
+                                    releaseYear: hit.releaseYear,
+                                    format: drift.Value(formatVal),
+                                  ),
+                                );
+                                if (ctx.mounted) Navigator.of(ctx).pop();
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('Added ${hit.title} to wishlist.')),
+                                  );
+                                }
+                              } catch (_) {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Title is already in wanted list.')),
+                                  );
+                                }
+                              }
+                            },
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              child: const Text('CLOSE', style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee)),
+              onPressed: () => Navigator.of(ctx).pop(),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
 // ----------------------------------------------------
 // TAB 3: WANTED LIST TAB
 // ----------------------------------------------------
@@ -846,7 +1156,7 @@ class _WantedListTabState extends State<WantedListTab> {
                           ),
                           child: ListTile(
                             title: Text(entry.canonicalTitle, style: const TextStyle(fontWeight: FontWeight.bold)),
-                            subtitle: Text('Released: ${entry.releaseYear}'),
+                            subtitle: Text('Released: ${entry.releaseYear} | Format: ${entry.format?.toUpperCase() ?? 'ANY'}'),
                             trailing: IconButton(
                               icon: const Icon(Icons.bookmark_remove_outlined, color: IndustrialSepiaTheme.errorRed),
                               onPressed: () async {
@@ -863,155 +1173,11 @@ class _WantedListTabState extends State<WantedListTab> {
               const SizedBox(height: 16),
               SepiaButton(
                 text: 'Search TMDB & Add',
-                onClick: () => _showSearchWantedDialog(context),
+                onClick: () => showSearchWantedDialog(context),
               )
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  void _showSearchWantedDialog(BuildContext context) {
-    final searchController = TextEditingController();
-    bool isSearching = false;
-    List<TmdbSearchHit> searchHits = [];
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setStateDialog) {
-          Future<void> performSearch() async {
-            final query = searchController.text.trim();
-            if (query.isEmpty) return;
-
-            setStateDialog(() {
-              isSearching = true;
-              searchHits = [];
-            });
-
-            try {
-              final tmdbKey = await secureStorage.read(key: 'tmdb_api_key') ?? '';
-              if (tmdbKey.isEmpty) {
-                throw Exception('Please configure a TMDB API key in Settings.');
-              }
-
-              // Reuse Dio parameters from TmdbClient directly to make a rapid raw query
-              final dio = Dio();
-              final response = await dio.get(
-                'https://api.themoviedb.org/3/search/movie',
-                queryParameters: {
-                  'api_key': tmdbKey,
-                  'query': query,
-                  'include_adult': 'false',
-                  'language': 'en-US',
-                },
-              );
-
-              final List results = response.data['results'] ?? [];
-              final List<TmdbSearchHit> hits = [];
-              for (var raw in results) {
-                final id = raw['id'];
-                final title = raw['title'] ?? raw['original_title'] ?? '';
-                final dateStr = raw['release_date'] as String?;
-                int? year;
-                if (dateStr != null && dateStr.length >= 4) {
-                  year = int.tryParse(dateStr.substring(0, 4));
-                }
-
-                if (id != null && title.isNotEmpty && year != null) {
-                  hits.add(TmdbSearchHit(tmdbId: id, title: title, releaseYear: year));
-                }
-              }
-
-              setStateDialog(() {
-                searchHits = hits;
-                isSearching = false;
-              });
-            } catch (e) {
-              setStateDialog(() {
-                isSearching = false;
-              });
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Search failed: $e')),
-              );
-            }
-          }
-
-          return AlertDialog(
-            backgroundColor: IndustrialSepiaTheme.surfaceBase,
-            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-            title: const Text('SEARCH TMDB', style: TextStyle(fontWeight: FontWeight.bold)),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: searchController,
-                          decoration: const InputDecoration(labelText: 'MOVIE TITLE'),
-                          onSubmitted: (_) => performSearch(),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        icon: const Icon(Icons.search, color: IndustrialSepiaTheme.primaryDark),
-                        onPressed: performSearch,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  if (isSearching)
-                    const Center(child: CircularProgressIndicator(color: IndustrialSepiaTheme.primaryDark))
-                  else
-                    Expanded(
-                      child: ListView.builder(
-                        itemCount: searchHits.length,
-                        itemBuilder: (context, index) {
-                          final hit = searchHits[index];
-                          return ListTile(
-                            title: Text(hit.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-                            subtitle: Text('Released: ${hit.releaseYear}'),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.bookmark_add, color: IndustrialSepiaTheme.primaryDark),
-                              onPressed: () async {
-                                try {
-                                  await db.into(db.wantedEntries).insert(
-                                    WantedEntriesCompanion.insert(
-                                      tmdbId: hit.tmdbId,
-                                      canonicalTitle: hit.title,
-                                      releaseYear: hit.releaseYear,
-                                    ),
-                                  );
-                                  Navigator.of(ctx).pop();
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text('Added ${hit.title} to wishlist.')),
-                                  );
-                                } catch (_) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('Title is already in wanted list.')),
-                                  );
-                                }
-                              },
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                child: const Text('CLOSE', style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee)),
-                onPressed: () => Navigator.of(ctx).pop(),
-              ),
-            ],
-          );
-        },
       ),
     );
   }
@@ -1063,6 +1229,7 @@ class _SettingsTabState extends State<SettingsTab> {
   Future<void> _saveKeys() async {
     await secureStorage.write(key: 'gemini_api_key', value: _geminiKeyController.text.trim());
     await secureStorage.write(key: 'tmdb_api_key', value: _tmdbKeyController.text.trim());
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Keys saved securely in device Keystore.')),
     );
@@ -1086,6 +1253,7 @@ class _SettingsTabState extends State<SettingsTab> {
           'tmdb_id': e.tmdbId,
           'canonical_title': e.canonicalTitle,
           'release_year': e.releaseYear,
+          'format': e.format,
         }).toList(),
       };
 
@@ -1103,11 +1271,13 @@ class _SettingsTabState extends State<SettingsTab> {
       if (path != null) {
         final file = File(path);
         await file.writeAsBytes(bytes);
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Backup saved successfully: ${p.basename(path)}')),
         );
       }
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Backup failed: $e')),
       );
@@ -1142,6 +1312,7 @@ class _SettingsTabState extends State<SettingsTab> {
           tmdbId: item['tmdb_id'] ?? 0,
           canonicalTitle: item['canonical_title'] ?? 'Unknown Film',
           releaseYear: item['release_year'] ?? 0,
+          format: drift.Value(item['format']),
         )).toList();
 
         // Perform replacement in transaction
@@ -1152,11 +1323,13 @@ class _SettingsTabState extends State<SettingsTab> {
           batch.insertAll(db.wantedEntries, wantedCompanions);
         });
 
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Catalogue and Wishlist imported successfully.')),
         );
       }
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Import failed: $e')),
       );
