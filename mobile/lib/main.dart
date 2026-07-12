@@ -956,17 +956,24 @@ Future<void> showSearchWantedDialog(BuildContext context, {String? initialQuery}
             final dio = Dio();
             final queriesToRun = _generateSplitQueries(query);
 
-            final responses = await Future.wait(queriesToRun.map((q) {
-              return dio.get(
-                'https://api.themoviedb.org/3/search/movie',
-                queryParameters: {
-                  'api_key': tmdbKey,
-                  'query': q,
-                  'include_adult': 'false',
-                  'language': 'en-US',
-                },
-              );
-            }));
+            final List<Response> responses = [];
+            for (var q in queriesToRun) {
+              try {
+                final res = await dio.get(
+                  'https://api.themoviedb.org/3/search/movie',
+                  queryParameters: {
+                    'api_key': tmdbKey,
+                    'query': q,
+                    'include_adult': 'false',
+                    'language': 'en-US',
+                  },
+                );
+                responses.add(res);
+              } catch (e) {
+                // If the first request fails due to DNS, fail the whole search so the user knows
+                if (responses.isEmpty) rethrow; 
+              }
+            }
 
             final List<TmdbSearchHit> hits = [];
             final Set<int> seenIds = {};
