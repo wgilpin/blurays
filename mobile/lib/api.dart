@@ -33,7 +33,7 @@ class GeminiClient {
   /// Creates a [GeminiClient] with the given [apiKey] and sets up the model configuration.
   GeminiClient(this.apiKey) {
     _model = GenerativeModel(
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       apiKey: apiKey,
       generationConfig: GenerationConfig(
         responseMimeType: 'application/json',
