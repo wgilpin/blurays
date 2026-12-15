@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
@@ -15,6 +15,13 @@ import 'theme.dart';
 import 'database.dart';
 import 'matching.dart';
 import 'api.dart';
+import 'backup_manager.dart';
+import 'db_diagnostics.dart';
+import 'model_config.dart';
+import 'location_service.dart';
+import 'location_picker_modal.dart';
+import 'shops_tab.dart';
+import 'wanted_sightings_sheet.dart';
 
 // Single global references for simplicity in this serverless app
 late AppDatabase db;
@@ -82,6 +89,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         index: _currentIndex,
         children: [
           ShopCheckTab(isActive: _currentIndex == 0),
+          ShopsTab(database: db),
           const CatalogueTab(),
           const WantedListTab(),
           const SettingsTab(),
@@ -112,6 +120,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               icon: Icon(Icons.camera_alt_outlined),
               activeIcon: Icon(Icons.camera_alt),
               label: 'SHOP CHECK',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.storefront_outlined),
+              activeIcon: Icon(Icons.storefront),
+              label: 'SHOPS',
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.list_alt_outlined),
@@ -152,6 +165,7 @@ class _ShopCheckTabState extends State<ShopCheckTab> {
   String? _statusMessage;
   ShopCheckResult? _result;
   List<CanonicalSpine>? _lastCanonicalised;
+  ShopLocation? _activeShop;
 
   @override
   void initState() {
@@ -186,7 +200,7 @@ class _ShopCheckTabState extends State<ShopCheckTab> {
     setState(() {
       _isLoading = true;
       _result = null;
-      _statusMessage = 'Reading image metadata...';
+      _statusMessage = 'Reading image metadata & location...';
     });
 
     try {
@@ -198,14 +212,44 @@ class _ShopCheckTabState extends State<ShopCheckTab> {
         throw Exception('Gemini API key is missing. Please configure it in Settings.');
       }
 
-      setState(() {
-        _statusMessage = 'Analyzing cases with Gemini Flash...';
-      });
+      // 2. Extract Location / Prompt User if no active shop session
+      ShopLocation? selectedShop = _activeShop;
+      if (selectedShop == null) {
+        final gps = await LocationService.extractGpsFromXFile(file);
+        if (!mounted) return;
+
+        selectedShop = await LocationPickerModal.show(
+          context,
+          database: db,
+          latitude: gps?.latitude,
+          longitude: gps?.longitude,
+          initialShop: _activeShop,
+        );
+
+        if (selectedShop == null) {
+          if (mounted) {
+            setState(() {
+              _isLoading = false;
+              _statusMessage = 'Scan cancelled: Shop location required.';
+            });
+          }
+          return;
+        }
+        _activeShop = selectedShop;
+      }
+      final shop = selectedShop;
+
+      if (mounted) {
+        setState(() {
+          _statusMessage = 'Analyzing cases with Gemini Flash for ${shop.name}...';
+        });
+      }
 
       final bytes = await file.readAsBytes();
 
-      // 2. Call Gemini
-      final geminiClient = GeminiClient(geminiKey);
+      // 3. Call Gemini
+      final modelName = await ModelConfig.getGoogleFastModel();
+      final geminiClient = GeminiClient(geminiKey, modelName: modelName);
       final rawSpines = await geminiClient.extractSpines(bytes);
 
       if (rawSpines.isEmpty) {
@@ -220,7 +264,7 @@ class _ShopCheckTabState extends State<ShopCheckTab> {
         _statusMessage = 'Resolving ${rawSpines.length} spines against TMDB...';
       });
 
-      // 3. Concurrent TMDB Lookups
+      // 4. Concurrent TMDB Lookups
       final tmdbClient = tmdbKey.isNotEmpty ? TmdbClient(tmdbKey) : null;
       final List<CanonicalSpine> canonicalised = await Future.wait(
         rawSpines.map((spine) async {
@@ -245,7 +289,7 @@ class _ShopCheckTabState extends State<ShopCheckTab> {
         _statusMessage = 'Comparing against local inventory...';
       });
 
-      // 4. Query Database
+      // 5. Query Database
       final catRows = await db.select(db.catalogueEntries).get();
       final catItems = catRows.map((r) => CatalogueItem(
         id: r.id,
@@ -265,16 +309,31 @@ class _ShopCheckTabState extends State<ShopCheckTab> {
         format: r.format,
       )).toList();
 
-      // 5. Run matching engine
+      // 6. Run matching engine
       final processor = MatchingProcessor(catItems, wantedItems);
       final checkResult = processor.bucketSpines(canonicalised);
 
-      // 6. Log audit
+      // 7. Persist sightings for this shop
+      final sightingsToRecord = canonicalised.map((c) => SpottedSightingsCompanion.insert(
+        locationId: shop.id,
+        canonicalTitle: c.canonicalTitle ?? c.spine.rawTitle,
+        format: c.spine.formatGuess ?? 'bluray',
+        confidence: c.spine.confidence,
+        tmdbId: drift.Value(c.tmdbId),
+        releaseYear: drift.Value(c.releaseYear),
+      )).toList();
+
+      await db.recordSightings(
+        locationId: shop.id,
+        sightings: sightingsToRecord,
+      );
+
+      // 8. Log audit
       await db.into(db.recognitionAuditLogs).insert(
         RecognitionAuditLogsCompanion.insert(
           purpose: 'shop_check',
           photoBytesSize: bytes.length,
-          modelName: 'gemini-2.5-flash',
+          modelName: geminiClient.modelName,
           geminiStatus: 'OK',
           spinesReturned: rawSpines.length,
           tmdbLookups: canonicalised.where((c) => c.tmdbId != null).length,
@@ -365,7 +424,50 @@ class _ShopCheckTabState extends State<ShopCheckTab> {
                 textAlign: TextAlign.center,
                 style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
+              if (_activeShop != null)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 16.0),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: IndustrialSepiaTheme.surfaceContainer,
+                    border: Border.all(color: IndustrialSepiaTheme.primaryDark, width: 1.5),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.storefront, size: 20, color: IndustrialSepiaTheme.primaryDark),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'ACTIVE SESSION: ${_activeShop!.name.toUpperCase()}',
+                              style: theme.textTheme.labelMedium?.copyWith(color: IndustrialSepiaTheme.primaryDark),
+                            ),
+                            Text(
+                              'Photos in this session tag to this shop',
+                              style: theme.textTheme.labelSmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () async {
+                          final newShop = await LocationPickerModal.show(context, database: db, initialShop: _activeShop);
+                          if (newShop != null && mounted) {
+                            setState(() => _activeShop = newShop);
+                          }
+                        },
+                        child: const Text('SWITCH', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: IndustrialSepiaTheme.primaryDark)),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 18, color: IndustrialSepiaTheme.secondaryCoffee),
+                        onPressed: () => setState(() => _activeShop = null),
+                      ),
+                    ],
+                  ),
+                ),
               Row(
                 children: [
                   Expanded(
@@ -676,114 +778,133 @@ class _CatalogueTabState extends State<CatalogueTab> {
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'OWNED COLLECTION',
-                style: theme.textTheme.headlineMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _searchController,
-                onChanged: (val) {
-                  setState(() {
-                    _searchQuery = val;
-                  });
-                },
-                decoration: const InputDecoration(
-                  labelText: 'SEARCH CATALOGUE',
-                  prefixIcon: Icon(Icons.search, color: IndustrialSepiaTheme.primaryDark),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Expanded(
-                child: StreamBuilder<List<CatalogueEntry>>(
-                  stream: db.select(db.catalogueEntries).watch(),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(child: CircularProgressIndicator(color: IndustrialSepiaTheme.primaryDark));
-                    }
+          child: StreamBuilder<List<CatalogueEntry>>(
+            stream: db.select(db.catalogueEntries).watch(),
+            builder: (context, snapshot) {
+              final list = snapshot.data ?? [];
+              final headerTitle = snapshot.hasData
+                  ? 'OWNED COLLECTION (${list.length})'
+                  : 'OWNED COLLECTION';
 
-                    final list = snapshot.data ?? [];
-                    final filtered = list.where((item) {
-                      if (_searchQuery.isEmpty) return true;
-                      return item.canonicalTitle.toLowerCase().contains(_searchQuery.toLowerCase());
-                    }).toList();
+              Widget content;
+              if (snapshot.hasError) {
+                content = Center(
+                  child: BrutalistBanner(
+                    text: 'Database error loading catalogue: ${snapshot.error}',
+                    icon: Icons.error_outline,
+                  ),
+                );
+              } else if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+                content = const Center(
+                  child: CircularProgressIndicator(color: IndustrialSepiaTheme.primaryDark),
+                );
+              } else {
+                final filtered = list.where((item) {
+                  if (_searchQuery.isEmpty) return true;
+                  return item.canonicalTitle.toLowerCase().contains(_searchQuery.toLowerCase());
+                }).toList();
 
-                    if (filtered.isEmpty) {
-                      return const Center(
-                        child: Text(
-                          'No films found in catalogue.',
-                          style: TextStyle(fontStyle: FontStyle.italic, color: IndustrialSepiaTheme.secondaryCoffee),
+                if (filtered.isEmpty) {
+                  content = Center(
+                    child: Text(
+                      list.isEmpty
+                          ? 'No films found in catalogue.'
+                          : 'No films matching "$_searchQuery".',
+                      style: const TextStyle(
+                        fontStyle: FontStyle.italic,
+                        color: IndustrialSepiaTheme.secondaryCoffee,
+                      ),
+                    ),
+                  );
+                } else {
+                  content = ListView.builder(
+                    itemCount: filtered.length,
+                    itemBuilder: (context, index) {
+                      final entry = filtered[index];
+                      return Container(
+                        decoration: const BoxDecoration(
+                          border: Border(bottom: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0)),
+                        ),
+                        child: ListTile(
+                          title: Text(entry.canonicalTitle, style: const TextStyle(fontWeight: FontWeight.bold)),
+                          subtitle: Text('${entry.format.toUpperCase()} • ${entry.releaseYear ?? "Unknown Year"}'),
+                          trailing: PopupMenuButton<String>(
+                            icon: const Icon(Icons.more_vert, color: IndustrialSepiaTheme.primaryDark),
+                            color: IndustrialSepiaTheme.surfaceBase,
+                            shape: const Border(
+                              top: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
+                              left: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
+                              right: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
+                              bottom: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
+                            ),
+                            onSelected: (action) {
+                              if (action == 'edit') {
+                                _editEntry(entry);
+                              } else if (action == 'delete') {
+                                _deleteEntry(entry);
+                              }
+                            },
+                            itemBuilder: (context) => [
+                              const PopupMenuItem<String>(
+                                value: 'edit',
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.edit_outlined, size: 18, color: IndustrialSepiaTheme.primaryDark),
+                                    SizedBox(width: 8),
+                                    Text('EDIT ITEM', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                  ],
+                                ),
+                              ),
+                              const PopupMenuItem<String>(
+                                value: 'delete',
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.delete_outline, size: 18, color: IndustrialSepiaTheme.errorRed),
+                                    SizedBox(width: 8),
+                                    Text('DELETE ITEM', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: IndustrialSepiaTheme.errorRed)),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       );
-                    }
+                    },
+                  );
+                }
+              }
 
-                    return ListView.builder(
-                      itemCount: filtered.length,
-                      itemBuilder: (context, index) {
-                        final entry = filtered[index];
-                        return Container(
-                          decoration: const BoxDecoration(
-                            border: Border(bottom: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0)),
-                          ),
-                          child: ListTile(
-                            title: Text(entry.canonicalTitle, style: const TextStyle(fontWeight: FontWeight.bold)),
-                            subtitle: Text('${entry.format.toUpperCase()} • ${entry.releaseYear ?? "Unknown Year"}'),
-                            trailing: PopupMenuButton<String>(
-                              icon: const Icon(Icons.more_vert, color: IndustrialSepiaTheme.primaryDark),
-                              color: IndustrialSepiaTheme.surfaceBase,
-                              shape: const Border(
-                                top: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
-                                left: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
-                                right: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
-                                bottom: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
-                              ),
-                              onSelected: (action) {
-                                if (action == 'edit') {
-                                  _editEntry(entry);
-                                } else if (action == 'delete') {
-                                  _deleteEntry(entry);
-                                }
-                              },
-                              itemBuilder: (context) => [
-                                const PopupMenuItem<String>(
-                                  value: 'edit',
-                                  child: Row(
-                                    children: [
-                                      Icon(Icons.edit_outlined, size: 18, color: IndustrialSepiaTheme.primaryDark),
-                                      SizedBox(width: 8),
-                                      Text('EDIT ITEM', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                                    ],
-                                  ),
-                                ),
-                                const PopupMenuItem<String>(
-                                  value: 'delete',
-                                  child: Row(
-                                    children: [
-                                      Icon(Icons.delete_outline, size: 18, color: IndustrialSepiaTheme.errorRed),
-                                      SizedBox(width: 8),
-                                      Text('DELETE ITEM', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: IndustrialSepiaTheme.errorRed)),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 16),
-              SepiaButton(
-                text: 'Add Title Manually',
-                onClick: () => _showAddDialog(context),
-              )
-            ],
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    headerTitle,
+                    style: theme.textTheme.headlineMedium,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _searchController,
+                    onChanged: (val) {
+                      setState(() {
+                        _searchQuery = val;
+                      });
+                    },
+                    decoration: const InputDecoration(
+                      labelText: 'SEARCH CATALOGUE',
+                      prefixIcon: Icon(Icons.search, color: IndustrialSepiaTheme.primaryDark),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Expanded(child: content),
+                  const SizedBox(height: 16),
+                  SepiaButton(
+                    text: 'Add Title Manually',
+                    onClick: () => _showAddDialog(context),
+                  )
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -1128,49 +1249,85 @@ class _WantedListTabState extends State<WantedListTab> {
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'WANTED WISHLIST',
-                style: theme.textTheme.headlineMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Priority films you are actively searching for in shops.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee),
-              ),
-              const SizedBox(height: 24),
-              Expanded(
-                child: StreamBuilder<List<WantedEntry>>(
-                  stream: db.select(db.wantedEntries).watch(),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(child: CircularProgressIndicator(color: IndustrialSepiaTheme.primaryDark));
-                    }
+          child: StreamBuilder<List<WantedEntry>>(
+            stream: db.select(db.wantedEntries).watch(),
+            builder: (context, snapshot) {
+              final list = snapshot.data ?? [];
+              final headerTitle = snapshot.hasData
+                  ? 'WANTED WISHLIST (${list.length})'
+                  : 'WANTED WISHLIST';
 
-                    final list = snapshot.data ?? [];
-                    if (list.isEmpty) {
-                      return const Center(
-                        child: Text(
-                          'Your wanted list is currently empty.',
-                          style: TextStyle(fontStyle: FontStyle.italic, color: IndustrialSepiaTheme.secondaryCoffee),
-                        ),
-                      );
-                    }
+              Widget content;
+              if (snapshot.hasError) {
+                content = Center(
+                  child: BrutalistBanner(
+                    text: 'Database error loading wishlist: ${snapshot.error}',
+                    icon: Icons.error_outline,
+                  ),
+                );
+              } else if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+                content = const Center(
+                  child: CircularProgressIndicator(color: IndustrialSepiaTheme.primaryDark),
+                );
+              } else if (list.isEmpty) {
+                content = const Center(
+                  child: Text(
+                    'Your wanted list is currently empty.',
+                    style: TextStyle(fontStyle: FontStyle.italic, color: IndustrialSepiaTheme.secondaryCoffee),
+                  ),
+                );
+              } else {
+                content = ListView.builder(
+                  itemCount: list.length,
+                  itemBuilder: (context, index) {
+                    final entry = list[index];
+                    return FutureBuilder<List<SpottedSighting>>(
+                      future: db.getActiveSightingsForTitle(
+                        canonicalTitle: entry.canonicalTitle,
+                        tmdbId: entry.tmdbId,
+                      ),
+                      builder: (context, sightingSnapshot) {
+                        final sightings = sightingSnapshot.data ?? [];
+                        final isSpotted = sightings.isNotEmpty;
 
-                    return ListView.builder(
-                      itemCount: list.length,
-                      itemBuilder: (context, index) {
-                        final entry = list[index];
                         return Container(
-                          decoration: const BoxDecoration(
-                            border: Border(bottom: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0)),
+                          decoration: BoxDecoration(
+                            color: isSpotted ? IndustrialSepiaTheme.accentOrange.withValues(alpha: 0.15) : Colors.transparent,
+                            border: const Border(bottom: BorderSide(color: IndustrialSepiaTheme.dividerBrown, width: 1.0)),
                           ),
                           child: ListTile(
-                            title: Text(entry.canonicalTitle, style: const TextStyle(fontWeight: FontWeight.bold)),
+                            onTap: isSpotted
+                                ? () => WantedSightingsSheet.show(context, entry: entry, database: db)
+                                : null,
+                            title: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(entry.canonicalTitle, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                ),
+                                if (isSpotted)
+                                  InkWell(
+                                    onTap: () => WantedSightingsSheet.show(context, entry: entry, database: db),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: IndustrialSepiaTheme.accentOrange,
+                                        border: Border.all(color: IndustrialSepiaTheme.primaryDark, width: 1.0),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.near_me, size: 12, color: IndustrialSepiaTheme.primaryDark),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            'SPOTTED (${sightings.length})',
+                                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: IndustrialSepiaTheme.primaryDark),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
                             subtitle: Text('Released: ${entry.releaseYear} | Format: ${entry.format?.toUpperCase() ?? 'ANY'}'),
                             trailing: IconButton(
                               icon: const Icon(Icons.bookmark_remove_outlined, color: IndustrialSepiaTheme.errorRed),
@@ -1183,14 +1340,33 @@ class _WantedListTabState extends State<WantedListTab> {
                       },
                     );
                   },
-                ),
-              ),
-              const SizedBox(height: 16),
-              SepiaButton(
-                text: 'Search TMDB & Add',
-                onClick: () => showSearchWantedDialog(context),
-              )
-            ],
+                );
+              }
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    headerTitle,
+                    style: theme.textTheme.headlineMedium,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Priority films you are actively searching for in shops.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee),
+                  ),
+                  const SizedBox(height: 24),
+                  Expanded(child: content),
+                  const SizedBox(height: 16),
+                  SepiaButton(
+                    text: 'Search TMDB & Add',
+                    onClick: () => showSearchWantedDialog(context),
+                  )
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -1232,11 +1408,23 @@ class _SettingsTabState extends State<SettingsTab> {
   final _tmdbKeyController = TextEditingController();
   bool _isSeeding = false;
   String? _seedStatus;
+  bool _isRunningDiagnostics = false;
+  String? _diagnosticsReport;
+  List<AutoBackupInfo> _autoBackups = const [];
 
   @override
   void initState() {
     super.initState();
     _loadKeys();
+    _loadAutoBackups();
+  }
+
+  Future<void> _loadAutoBackups() async {
+    final snapshots = await DbBackupManager.listSnapshots();
+    if (!mounted) return;
+    setState(() {
+      _autoBackups = snapshots;
+    });
   }
 
   Future<void> _loadKeys() async {
@@ -1261,8 +1449,12 @@ class _SettingsTabState extends State<SettingsTab> {
     try {
       final catalogue = await db.getAllCatalogueCompanions();
       final wanted = await db.select(db.wantedEntries).get();
+      final shops = await db.select(db.shopLocations).get();
+      final sightings = await db.select(db.spottedSightings).get();
 
       final data = {
+        'schema_version': db.schemaVersion,
+        'exported_at': DateTime.now().toUtc().toIso8601String(),
         'catalogue': catalogue.map((e) => {
           'id': e.id.value,
           'tmdb_id': e.tmdbId.value,
@@ -1276,6 +1468,26 @@ class _SettingsTabState extends State<SettingsTab> {
           'canonical_title': e.canonicalTitle,
           'release_year': e.releaseYear,
           'format': e.format,
+        }).toList(),
+        'shop_locations': shops.map((s) => {
+          'id': s.id,
+          'name': s.name,
+          'latitude': s.latitude,
+          'longitude': s.longitude,
+          'created_at': s.createdAt.toUtc().toIso8601String(),
+          'last_visited_at': s.lastVisitedAt.toUtc().toIso8601String(),
+        }).toList(),
+        'spotted_sightings': sightings.map((s) => {
+          'id': s.id,
+          'location_id': s.locationId,
+          'tmdb_id': s.tmdbId,
+          'canonical_title': s.canonicalTitle,
+          'release_year': s.releaseYear,
+          'format': s.format,
+          'confidence': s.confidence,
+          'status': s.status,
+          'spotted_at': s.spottedAt.toUtc().toIso8601String(),
+          'created_at': s.createdAt.toUtc().toIso8601String(),
         }).toList(),
       };
 
@@ -1291,11 +1503,19 @@ class _SettingsTabState extends State<SettingsTab> {
       );
 
       if (path != null) {
-        final file = File(path);
-        await file.writeAsBytes(bytes);
+        if (!Platform.isAndroid && !Platform.isIOS) {
+          final file = File(path);
+          await file.writeAsBytes(bytes);
+        }
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Backup saved successfully: ${p.basename(path)}')),
+          SnackBar(
+            content: Text(
+              'Backup saved: ${p.basename(path)} '
+              '(${catalogue.length} catalogue, ${wanted.length} wanted, '
+              '${shops.length} shops, ${sightings.length} sightings)',
+            ),
+          ),
         );
       }
     } catch (e) {
@@ -1306,6 +1526,13 @@ class _SettingsTabState extends State<SettingsTab> {
     }
   }
 
+  DateTime? _parseIsoDate(Object? raw) {
+    if (raw is String && raw.isNotEmpty) {
+      return DateTime.tryParse(raw);
+    }
+    return null;
+  }
+
   Future<void> _importBackup() async {
     try {
       final result = await FilePicker.platform.pickFiles(
@@ -1313,47 +1540,259 @@ class _SettingsTabState extends State<SettingsTab> {
         allowedExtensions: ['json'],
       );
 
-      if (result != null && result.files.single.path != null) {
-        final file = File(result.files.single.path!);
-        final content = await file.readAsString();
-        final Map<String, dynamic> data = jsonDecode(content);
+      if (result == null || result.files.single.path == null) return;
 
-        final List rawCat = data['catalogue'] ?? [];
-        final List rawWanted = data['wanted'] ?? [];
-
-        final companions = rawCat.map((item) => CatalogueEntriesCompanion.insert(
-          id: drift.Value(item['id'] ?? const Uuid().v4()),
-          tmdbId: drift.Value(item['tmdb_id']),
-          canonicalTitle: item['canonical_title'] ?? 'Unknown Film',
-          releaseYear: drift.Value(item['release_year']),
-          format: item['format'] ?? 'bluray',
-          sourceConfidence: item['source_confidence'] ?? 'high',
-        )).toList();
-
-        final wantedCompanions = rawWanted.map((item) => WantedEntriesCompanion.insert(
-          tmdbId: item['tmdb_id'] ?? 0,
-          canonicalTitle: item['canonical_title'] ?? 'Unknown Film',
-          releaseYear: item['release_year'] ?? 0,
-          format: drift.Value(item['format']),
-        )).toList();
-
-        // Perform replacement in transaction
-        await db.replaceCatalogue(companions);
-
-        await db.delete(db.wantedEntries).go();
-        await db.batch((batch) {
-          batch.insertAll(db.wantedEntries, wantedCompanions);
-        });
-
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Catalogue and Wishlist imported successfully.')),
-        );
+      final file = File(result.files.single.path!);
+      final content = await file.readAsString();
+      final decoded = jsonDecode(content);
+      if (decoded is! Map<String, dynamic>) {
+        throw Exception('Invalid backup format: expected a JSON object.');
       }
+
+      final List rawCat = (decoded['catalogue'] as List?) ?? const [];
+      final List rawWanted = (decoded['wanted'] as List?) ?? const [];
+      final bool hasShopData =
+          decoded.containsKey('shop_locations') || decoded.containsKey('spotted_sightings');
+      final List rawShops = (decoded['shop_locations'] as List?) ?? const [];
+      final List rawSightings = (decoded['spotted_sightings'] as List?) ?? const [];
+
+      final companions = rawCat.map((item) => CatalogueEntriesCompanion.insert(
+        id: drift.Value(item['id'] ?? const Uuid().v4()),
+        tmdbId: drift.Value(item['tmdb_id']),
+        canonicalTitle: item['canonical_title'] ?? 'Unknown Film',
+        releaseYear: drift.Value(item['release_year']),
+        format: item['format'] ?? 'bluray',
+        sourceConfidence: item['source_confidence'] ?? 'high',
+      )).toList();
+
+      final wantedCompanions = rawWanted.map((item) => WantedEntriesCompanion.insert(
+        tmdbId: item['tmdb_id'] ?? 0,
+        canonicalTitle: item['canonical_title'] ?? 'Unknown Film',
+        releaseYear: item['release_year'] ?? 0,
+        format: drift.Value(item['format']),
+      )).toList();
+
+      final shopCompanions = hasShopData
+          ? rawShops.map((item) {
+              final created = _parseIsoDate(item['created_at']);
+              final visited = _parseIsoDate(item['last_visited_at']);
+              return ShopLocationsCompanion.insert(
+                id: drift.Value(item['id'] ?? const Uuid().v4()),
+                name: item['name'] ?? 'Unknown Shop',
+                latitude: drift.Value((item['latitude'] as num?)?.toDouble()),
+                longitude: drift.Value((item['longitude'] as num?)?.toDouble()),
+                createdAt: created != null ? drift.Value(created) : const drift.Value.absent(),
+                lastVisitedAt: visited != null ? drift.Value(visited) : const drift.Value.absent(),
+              );
+            }).toList()
+          : null;
+
+      final sightingCompanions = hasShopData
+          ? rawSightings.map((item) {
+              final spotted = _parseIsoDate(item['spotted_at']);
+              final created = _parseIsoDate(item['created_at']);
+              return SpottedSightingsCompanion.insert(
+                id: drift.Value(item['id'] ?? const Uuid().v4()),
+                locationId: item['location_id'] ?? '',
+                tmdbId: drift.Value(item['tmdb_id']),
+                canonicalTitle: item['canonical_title'] ?? 'Unknown Film',
+                releaseYear: drift.Value(item['release_year']),
+                format: item['format'] ?? 'bluray',
+                confidence: item['confidence'] ?? 'high',
+                status: item['status'] != null
+                    ? drift.Value(item['status'] as String)
+                    : const drift.Value.absent(),
+                spottedAt: spotted != null ? drift.Value(spotted) : const drift.Value.absent(),
+                createdAt: created != null ? drift.Value(created) : const drift.Value.absent(),
+              );
+            }).where((s) => s.locationId.value.isNotEmpty).toList()
+          : null;
+
+      final currentCatCount = (await db.select(db.catalogueEntries).get()).length;
+      final currentWantedCount = (await db.select(db.wantedEntries).get()).length;
+      final currentShopsCount = (await db.select(db.shopLocations).get()).length;
+      final currentSightingsCount = (await db.select(db.spottedSightings).get()).length;
+
+      if (!mounted) return;
+
+      final bool emptyCatalogueGuard = currentCatCount > 0 && companions.isEmpty;
+      final shopsSummary = hasShopData
+          ? ', ${shopCompanions!.length} shops, ${sightingCompanions!.length} sightings'
+          : ' (existing $currentShopsCount shops / $currentSightingsCount sightings preserved)';
+
+      final decision = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: IndustrialSepiaTheme.surfaceBase,
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+          title: Text(
+            emptyCatalogueGuard ? 'WARNING: EMPTY CATALOGUE IN BACKUP' : 'CONFIRM IMPORT',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: emptyCatalogueGuard ? IndustrialSepiaTheme.errorRed : IndustrialSepiaTheme.primaryDark,
+            ),
+          ),
+          content: Text(
+            'Import ${companions.length} catalogue, ${wantedCompanions.length} wanted$shopsSummary\n'
+            '— currently $currentCatCount catalogue, $currentWantedCount wanted.\n\n'
+            'An automatic local backup will be saved first.'
+            '${emptyCatalogueGuard ? '\n\nThis file contains 0 catalogue entries. Importing it with overwrite would wipe your $currentCatCount owned films.' : ''}',
+          ),
+          actions: [
+            TextButton(
+              child: const Text('CANCEL', style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee)),
+              onPressed: () => Navigator.of(ctx).pop(null),
+            ),
+            if (emptyCatalogueGuard) ...[
+              TextButton(
+                child: const Text(
+                  'KEEP CATALOGUE (WANTED ONLY)',
+                  style: TextStyle(color: IndustrialSepiaTheme.primaryDark, fontWeight: FontWeight.bold),
+                ),
+                onPressed: () => Navigator.of(ctx).pop('keep_catalogue'),
+              ),
+              TextButton(
+                child: const Text(
+                  'WIPE CATALOGUE ANYWAY',
+                  style: TextStyle(color: IndustrialSepiaTheme.errorRed, fontWeight: FontWeight.bold),
+                ),
+                onPressed: () => Navigator.of(ctx).pop('wipe_confirmed_step1'),
+              ),
+            ] else
+              TextButton(
+                child: const Text(
+                  'IMPORT',
+                  style: TextStyle(color: IndustrialSepiaTheme.primaryDark, fontWeight: FontWeight.bold),
+                ),
+                onPressed: () => Navigator.of(ctx).pop('replace_all'),
+              ),
+          ],
+        ),
+      );
+
+      if (decision == null || !mounted) return;
+
+      bool replaceCatalogueData = decision != 'keep_catalogue';
+      if (decision == 'wipe_confirmed_step1') {
+        final finalConfirm = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: IndustrialSepiaTheme.surfaceBase,
+            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+            title: const Text(
+              'FINAL CONFIRMATION',
+              style: TextStyle(fontWeight: FontWeight.bold, color: IndustrialSepiaTheme.errorRed),
+            ),
+            content: Text(
+              'Are you sure you want to permanently wipe all $currentCatCount films from your catalogue with an empty backup?',
+            ),
+            actions: [
+              TextButton(
+                child: const Text('CANCEL', style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee)),
+                onPressed: () => Navigator.of(ctx).pop(false),
+              ),
+              TextButton(
+                child: const Text(
+                  'YES, WIPE CATALOGUE',
+                  style: TextStyle(color: IndustrialSepiaTheme.errorRed, fontWeight: FontWeight.bold),
+                ),
+                onPressed: () => Navigator.of(ctx).pop(true),
+              ),
+            ],
+          ),
+        );
+        if (finalConfirm != true) return;
+      }
+
+      await db.importBackupData(
+        catalogue: companions,
+        wanted: wantedCompanions,
+        shops: shopCompanions,
+        sightings: sightingCompanions,
+        replaceCatalogueData: replaceCatalogueData,
+      );
+      await _loadAutoBackups();
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            replaceCatalogueData
+                ? 'Imported ${companions.length} catalogue and ${wantedCompanions.length} wanted items.'
+                : 'Imported ${wantedCompanions.length} wanted items (preserved $currentCatCount catalogue items).',
+          ),
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Import failed: $e')),
+      );
+    }
+  }
+
+  Future<void> _restoreLatestAutoBackup() async {
+    await _loadAutoBackups();
+    if (_autoBackups.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No automatic local backups available yet.')),
+      );
+      return;
+    }
+
+    final latest = _autoBackups.first;
+    try {
+      final counts = await AppDatabase.inspectSnapshotCounts(latest.file);
+      if (!mounted) return;
+
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: IndustrialSepiaTheme.surfaceBase,
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+          title: const Text('RESTORE AUTO-BACKUP', style: TextStyle(fontWeight: FontWeight.bold)),
+          content: Text(
+            'Snapshot: ${latest.fileName}\n'
+            'Reason: ${latest.reason}\n'
+            'Saved: ${latest.createdAt.toLocal()}\n\n'
+            'Contains: ${counts['catalogue']} catalogue, ${counts['wanted']} wanted, '
+            '${counts['shops']} shops, ${counts['sightings']} sightings.\n\n'
+            'Your current state will also be auto-backed up before restoring.',
+          ),
+          actions: [
+            TextButton(
+              child: const Text('CANCEL', style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee)),
+              onPressed: () => Navigator.of(ctx).pop(false),
+            ),
+            TextButton(
+              child: const Text(
+                'RESTORE',
+                style: TextStyle(color: IndustrialSepiaTheme.primaryDark, fontWeight: FontWeight.bold),
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+            ),
+          ],
+        ),
+      );
+
+      if (confirmed != true) return;
+
+      final restored = await db.restoreFromSnapshotFile(latest.file);
+      await _loadAutoBackups();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Restored ${restored['catalogue']} catalogue, ${restored['wanted']} wanted, '
+            '${restored['shops']} shops.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Restore failed: $e')),
       );
     }
   }
@@ -1387,7 +1826,8 @@ class _SettingsTabState extends State<SettingsTab> {
       });
 
       final bytes = await image.readAsBytes();
-      final geminiClient = GeminiClient(geminiKey);
+      final modelName = await ModelConfig.getGoogleFastModel();
+      final geminiClient = GeminiClient(geminiKey, modelName: modelName);
       final rawSpines = await geminiClient.extractSpines(bytes);
 
       if (rawSpines.isEmpty) {
@@ -1535,16 +1975,19 @@ class _SettingsTabState extends State<SettingsTab> {
       return;
     }
 
+    final currentCount = (await db.select(db.catalogueEntries).get()).length;
+    if (!mounted) return;
+
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: IndustrialSepiaTheme.surfaceBase,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        title: const Text('CONFIRM SEEDING', style: TextStyle(fontWeight: FontWeight.bold)),
-        content: const Text(
-          'How would you like to apply these titles to your library catalogue?\n\n'
-          'APPEND: Add to existing collection, skipping duplicate titles.\n'
-          'OVERWRITE: Wipe all current library titles and start fresh.',
+        title: const Text('SAVE SCANNED TITLES', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Text(
+          'Ready to save ${_seedingPreviewList!.length} scanned titles (current catalogue: $currentCount).\n\n'
+          'APPEND (RECOMMENDED): Add new titles to your existing collection, skipping duplicates.\n'
+          'OVERWRITE: Replace your entire catalogue (requires a second confirmation and saves an auto-backup first).',
         ),
         actions: [
           TextButton(
@@ -1552,18 +1995,51 @@ class _SettingsTabState extends State<SettingsTab> {
             onPressed: () => Navigator.of(ctx).pop(null),
           ),
           TextButton(
-            child: const Text('APPEND', style: TextStyle(color: IndustrialSepiaTheme.primaryDark, fontWeight: FontWeight.bold)),
-            onPressed: () => Navigator.of(ctx).pop('append'),
+            child: const Text('OVERWRITE...', style: TextStyle(color: IndustrialSepiaTheme.errorRed)),
+            onPressed: () => Navigator.of(ctx).pop('overwrite'),
           ),
           TextButton(
-            child: const Text('OVERWRITE', style: TextStyle(color: IndustrialSepiaTheme.errorRed, fontWeight: FontWeight.bold)),
-            onPressed: () => Navigator.of(ctx).pop('overwrite'),
+            child: const Text('APPEND (SAFE)', style: TextStyle(color: IndustrialSepiaTheme.primaryDark, fontWeight: FontWeight.bold)),
+            onPressed: () => Navigator.of(ctx).pop('append'),
           ),
         ],
       ),
     );
 
-    if (choice == null) return;
+    if (choice == null || !mounted) return;
+
+    if (choice == 'overwrite' && currentCount > 0) {
+      final confirmOverwrite = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: IndustrialSepiaTheme.surfaceBase,
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+          title: const Text(
+            'CONFIRM OVERWRITE',
+            style: TextStyle(fontWeight: FontWeight.bold, color: IndustrialSepiaTheme.errorRed),
+          ),
+          content: Text(
+            'This will replace all $currentCount existing films in your catalogue with '
+            '${_seedingPreviewList!.length} newly scanned titles. An automatic local backup will be saved first.\n\n'
+            'Are you sure you want to overwrite?',
+          ),
+          actions: [
+            TextButton(
+              child: const Text('CANCEL', style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee)),
+              onPressed: () => Navigator.of(ctx).pop(false),
+            ),
+            TextButton(
+              child: const Text(
+                'YES, OVERWRITE',
+                style: TextStyle(color: IndustrialSepiaTheme.errorRed, fontWeight: FontWeight.bold),
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+            ),
+          ],
+        ),
+      );
+      if (confirmOverwrite != true || !mounted) return;
+    }
 
     setState(() {
       _isSeeding = true;
@@ -1575,6 +2051,7 @@ class _SettingsTabState extends State<SettingsTab> {
       if (choice == 'overwrite') {
         await db.replaceCatalogue(_seedingPreviewList!);
         savedCount = _seedingPreviewList!.length;
+        await _loadAutoBackups();
       } else {
         savedCount = await db.appendCatalogue(_seedingPreviewList!);
       }
@@ -1620,7 +2097,7 @@ class _SettingsTabState extends State<SettingsTab> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Review and edit the processed shelf titles before overwriting your library database.',
+                'Review and edit the processed shelf titles before saving to your library.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee),
               ),
@@ -1731,6 +2208,36 @@ class _SettingsTabState extends State<SettingsTab> {
     );
   }
 
+  Future<void> _runDiagnostics() async {
+    setState(() {
+      _isRunningDiagnostics = true;
+    });
+    try {
+      final report = await DbDiagnostics.collect(db);
+      if (!mounted) return;
+      setState(() {
+        _diagnosticsReport = report;
+        _isRunningDiagnostics = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _diagnosticsReport = 'Diagnostics failed: $e';
+        _isRunningDiagnostics = false;
+      });
+    }
+  }
+
+  Future<void> _copyDiagnostics() async {
+    final report = _diagnosticsReport;
+    if (report == null || report.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: report));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Diagnostics report copied to clipboard.')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1785,7 +2292,7 @@ class _SettingsTabState extends State<SettingsTab> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Perform a full seed of your home library. Wipes existing inventory and populates it via spine analysis.',
+                  'Scan shelf photos to populate your home library. Appends new titles by default without wiping existing inventory.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee, fontSize: 13),
                 ),
@@ -1840,6 +2347,67 @@ class _SettingsTabState extends State<SettingsTab> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 16),
+                SepiaButton(
+                  text: _autoBackups.isEmpty
+                      ? 'Restore Last Auto-Backup (None)'
+                      : 'Restore Last Auto-Backup (${_autoBackups.length} saved)',
+                  isSecondary: true,
+                  onClick: _autoBackups.isEmpty ? null : _restoreLatestAutoBackup,
+                ),
+                const SizedBox(height: 32),
+                const Divider(color: IndustrialSepiaTheme.dividerBrown, height: 1),
+                const SizedBox(height: 24),
+                Text(
+                  'DATABASE DIAGNOSTICS',
+                  style: theme.textTheme.titleLarge,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Read-only inspection of local storage files, SQLite tables, and scan history. Never modifies data or includes API keys.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: IndustrialSepiaTheme.secondaryCoffee, fontSize: 13),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SepiaButton(
+                        text: _isRunningDiagnostics ? 'Inspecting...' : 'Run Diagnostics',
+                        isSecondary: true,
+                        onClick: _isRunningDiagnostics ? null : _runDiagnostics,
+                      ),
+                    ),
+                    if (_diagnosticsReport != null) ...[
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: SepiaButton(
+                          text: 'Copy Report',
+                          onClick: _copyDiagnostics,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                if (_diagnosticsReport != null) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: IndustrialSepiaTheme.surfaceContainer,
+                      border: Border.all(color: IndustrialSepiaTheme.dividerBrown, width: 1.0),
+                    ),
+                    child: SelectableText(
+                      _diagnosticsReport!,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 11,
+                        color: IndustrialSepiaTheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

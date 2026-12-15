@@ -27,13 +27,25 @@ class CanonicalFilm {
 class GeminiClient {
   /// The API key used to authenticate request payloads.
   final String apiKey;
-  
+
+  /// The Gemini model ID injected at build time from Models Watcher.
+  final String modelName;
+
   late final GenerativeModel _model;
 
-  /// Creates a [GeminiClient] with the given [apiKey] and sets up the model configuration.
-  GeminiClient(this.apiKey) {
+  /// Creates a [GeminiClient] with the given [apiKey] and [modelName],
+  /// and sets up the structured output model configuration.
+  GeminiClient(this.apiKey, {required String modelName})
+      : modelName = modelName.trim() {
+    if (this.modelName.isEmpty) {
+      throw ArgumentError.value(
+        modelName,
+        'modelName',
+        'A non-empty Gemini model ID must be provided.',
+      );
+    }
     _model = GenerativeModel(
-      model: 'gemini-3.8-flash',
+      model: this.modelName,
       apiKey: apiKey,
       generationConfig: GenerationConfig(
         responseMimeType: 'application/json',
